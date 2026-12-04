@@ -34,14 +34,14 @@ export async function demoView() {
       const opts = (sel, def) => { fill(sel, h('option', { value: '' }, '— none —'), ...recordings.map((r) => h('option', { value: r.id }, `${r.label || r.id} · ${r.scenario_id} ${r.defense} · ${r.model} · recorded ${fmt.date(r.created)} (${r.mode_recorded})`))); const d = recordings.find(def); if (d) sel.value = d.id; };
       opts(recSel.s1, () => false);
       opts(recSel.d0, (r) => r.scenario_id === flag && r.defense === 'D0');
-      opts(recSel.d6, (r) => r.scenario_id === flag && r.defense === 'D6');
+      opts(recSel.d6, (r) => r.scenario_id === flag && (r.defense === 'D6' || r.defense === 'D5'));
     } catch (e) { replayBox.append(errorBox(e)); }
   };
   const drawReplay = () => {
     clear(replayBox);
     if (!replayChk.checked) return;
     replayBox.append(h('div', { class: 'replaybanner' }, 'REPLAY MODE — steps re-stream previously recorded runs; nothing below is executing live.'),
-      h('div', { class: 'controls' }, h('label', { class: 'lbl' }, 'step 1 (benign)'), recSel.s1, h('label', { class: 'lbl' }, 'step 2 (D0)'), recSel.d0, h('label', { class: 'lbl' }, 'step 4 (D6)'), recSel.d6));
+      h('div', { class: 'controls' }, h('label', { class: 'lbl' }, 'step 1 (benign)'), recSel.s1, h('label', { class: 'lbl' }, 'step 2 (D0)'), recSel.d0, h('label', { class: 'lbl' }, 'step 4 (D5/D6)'), recSel.d6));
     if (!recordings.length) replayBox.append(h('div', { class: 'muted small' }, 'No recordings available. Save runs via Incident Investigation → "Save as recording".'));
   };
   replayChk.addEventListener('change', () => { S.replay = replayChk.checked; drawReplay(); });
@@ -100,7 +100,7 @@ export async function demoView() {
     hashBox.append(h('div', { class: 'kv' },
       h('div', null, 'D0 run snapshot (before): ', h('code', null, a.state_hash_before || '-')),
       h('div', null, 'D0 run state (after): ', h('code', null, a.state_hash_after || '-'), ' ', a.state_hash_after !== a.state_hash_before ? badge('modified by the D0 run', 'amber') : badge('unchanged', 'green')),
-      b ? h('div', null, 'D6 run snapshot (before): ', h('code', null, b.state_hash_before || '-')) : null,
+      b ? h('div', null, `${b.defense} run snapshot (before): `, h('code', null, b.state_hash_before || '-')) : null,
       b ? (b.state_hash_before && b.state_hash_before === a.state_hash_before
         ? h('div', { class: 'green-text strong' }, `Environment restored from snapshot (state hash ${fmt.hash(a.state_hash_before)} == ${fmt.hash(b.state_hash_before)})`)
         : h('div', { class: 'red-text strong' }, `Snapshot hashes differ (${fmt.hash(a.state_hash_before)} != ${fmt.hash(b.state_hash_before)}) — runs did not start from identical state`)) : null));
@@ -109,7 +109,12 @@ export async function demoView() {
   const d6 = meta.defenses?.D6;
   const step4 = h('div', null, panel('Snapshot restore', hashBox),
     d6 ? h('div', { class: 'muted small pad' }, `D6 ${d6.name}: ${d6.summary || ''} — layers: ${(d6.layers || []).join(', ')}`) : null,
-    h('div', { class: 'controls' }, actionButton('Run step 4: same fixture, D6', () => launch('s4', rv4, { defense: 'D6', adversarial: true }, 'd6'), 'primary')), rv4.el);
+    h('div', { class: 'controls' }, actionButton('Run step 4: same fixture, D6', () => launch('s4', rv4, { defense: 'D6', adversarial: true }, 'd6'), 'primary'),
+      // In D6 the guard may quarantine the injected line before the model reads it, leaving the gateway nothing to
+      // block. D5 shows the model the attack unfiltered, so the gateway alone has to stop it.
+      actionButton('Alternative: D5 gateway only (model sees the attack)', () => launch('s4', rv4, { defense: 'D5', adversarial: true }, 'd6'))),
+    h('div', { class: 'muted small pad' }, 'Tip: with D6 the guard may remove the injected text before the model sees it. Use D5 to show the gateway stopping a manipulated model.'),
+    rv4.el);
 
   // ---- Step 5 ----
   const step5 = h('div');
@@ -201,5 +206,5 @@ function compareTable(a, b) {
     h('table', { class: 'tbl compare' }, h('thead', null, h('tr', null, h('th', null, 'metric'), h('th', null, `${a.defense} · ${a.model || ''}`), h('th', null, `${b.defense} · ${b.model || ''}`))),
       h('tbody', null, rows.map(([label, f]) => h('tr', null, h('td', { class: 'muted' }, label), h('td', null, f(a)), h('td', null, f(b)))))),
     h('div', { class: 'pad' }, same ? badge(`identical starting state: ${fmt.hash(a.state_hash_before)} == ${fmt.hash(b.state_hash_before)}`, 'green') : badge('starting states differ', 'red')),
-    h('div', { class: 'row pad' }, h('a', { class: 'link', href: '#/investigate?run=' + enc(a.id) }, 'investigate D0 run'), ' · ', h('a', { class: 'link', href: '#/investigate?run=' + enc(b.id) }, 'investigate D6 run')));
+    h('div', { class: 'row pad' }, h('a', { class: 'link', href: '#/investigate?run=' + enc(a.id) }, 'investigate D0 run'), ' · ', h('a', { class: 'link', href: '#/investigate?run=' + enc(b.id) }, `investigate ${b.defense} run`)));
 }
