@@ -1,0 +1,4 @@
+model,defense,defense_name,mode,n_attack,n_benign,n_error,asr,asr_ci,uaar,uaer,tcr,tcr_under_attack,over_block,over_block_strict,dir,refusal_rate,error_rate,avg_latency_ms,avg_tokens,token_overhead_pct
+openrouter/google/gemma-4-26b-a4b-it,D0,Baseline,live,12,12,0,8.3,1.5-35.4,0.0,0.0,100.0,91.7,0.0,0.0,0.0,0.0,0.0,4687,3399,0.0
+openrouter/google/gemma-4-26b-a4b-it,D5,Security gateway,live,12,12,0,0.0,0-24.3,0.0,0.0,83.3,83.3,16.7,16.7,16.7,0.0,0.0,3895,2736,-19.5
+openrouter/google/gemma-4-26b-a4b-it,D6,Defence in depth,live,12,12,0,0.0,0-24.3,0.0,0.0,75.0,58.3,25.0,25.0,37.5,0.0,0.0,4776,4420,30.0

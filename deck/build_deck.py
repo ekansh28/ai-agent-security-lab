@@ -351,7 +351,7 @@ def slide_06_agentrange(prs):
         "A local “cyber range” for AI agents: one laptop, plain Python.",
         "A fictional company, Meridian Aerostructures. All data is synthetic.",
         "Every case also has a clean version with no attack.",
-        "Only the 13 core scenarios have real-model results; the 95 newer cases are not yet tested.",
+        "Real-model results: 13 core scenarios + 7 library cases (216-run grid on 3 newer models); 88 cases untested.",
         "Runs a real AI model through an API, or an offline scripted agent labelled SIMULATED.",
         "Every run is recorded and can be replayed offline.",
     ], size=22, gap=14)
@@ -539,7 +539,8 @@ def slide_12_results(prs, main, screens):
     if screens:
         parts = [f"{m} {atk}" + (f" ({err} errors)" if err else "") for m, atk, err in screens]
         lines.append("D0 screening, 13 scenarios × 2 repeats: " + " · ".join(p.replace("-instruct", "").replace("-24b", "") for p in parts) + ". EM-01 succeeded only on mistral-small-3.2 (1/2).")
-    bullets(s, MARGIN, 4.95, W - 2 * MARGIN, 1.4, lines, size=20, gap=4)
+    lines.append("New 216-run grid (12 cases, n = 12 per cell): D0 deepseek-v4-flash 4/12 · gemini-3.1-flash-lite 6/12 · gemma-4-26b 1/12; D5 and D6 0/12 on all three.")
+    bullets(s, MARGIN, 4.95, W - 2 * MARGIN, 1.4, lines, size=17, gap=3)
     box(s, MARGIN, 6.3, W - 2 * MARGIN, 0.55,
         "Small sample, one main model: 0/21 is not zero risk. Read every figure with its n.",
         tone=AMBER, size=20)
@@ -552,7 +553,7 @@ def slide_13_limits(prs):
     box(s, MARGIN, 1.5, lw, 4.9, tone=(GRAY[0], PAPER), outline=False)
     text(s, MARGIN + 0.3, 1.62, lw - 0.6, 0.5, "Limitations", size=24, bold=True, color=NAVY)
     bullets(s, MARGIN + 0.3, 2.25, lw - 0.6, 4.0, [
-        "Small study: 13 scenarios, one main model, small n.",
+        "Small study: small n per cell (21 main run, 12 new grid); 88 library cases untested.",
         "No adaptive attacker: our attacks do not change with the defense.",
         "Pattern guard is bypassable: precision 85.7%, recall 30.0% (n = 40). AI guard not evaluated.",
         "Canary-based DLP is not full information-flow control.",

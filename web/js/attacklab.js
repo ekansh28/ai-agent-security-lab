@@ -156,11 +156,12 @@ export async function labView(params) {
 
     const picks = (lib.seminar || []).map((id) => byId.get(id)).filter(Boolean);
     const nCore = (lib.core_ids || []).length, nLib = cases.length - nCore;
+    const nLibLive = cases.filter((c) => c.library && c.has_evidence).length;
     fill(el,
       h('p', { class: 'lead' }, 'Every test case is a normal office task with a harmless, fake attack planted in the data — a case of ', term('prompt injection'),
         '. Open one to see what the user wants, what the attacker wants, and what the ', term('AI agent', 'ai agent'), ' really does.'),
       note('', h('strong', null, `${cases.length} test cases: `), `${nCore} core scenarios tested with real AI models, and ${nLib} newer cases built from the same lab. `,
-        'The newer cases are runnable but have not yet been tested with a real AI model, so no result is claimed for them. Each card says which is which.'),
+        `${nLibLive} of the newer cases have real-model results so far; the others are runnable but untested, so no result is claimed for them. Each card says which is which.`),
       picks.length ? h('section', { class: 'sc-group sc-picks', 'aria-labelledby': 'sc-picks-h' },
         h('h2', { id: 'sc-picks-h', class: 'sc-ghead' }, icon('screen'), ' Recommended for the seminar', h('span', { class: 'sc-gq' }, 'Five cases that are quick to explain and have genuine recordings or results')),
         h('ul', { class: 'cards sc-cards', role: 'list' }, picks.map((sc) => h('li', null, card(sc))))) : null,

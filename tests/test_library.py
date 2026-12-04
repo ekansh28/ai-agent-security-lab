@@ -11,7 +11,7 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import _range_env  # noqa: E402,F401  (must come before any agentrange import)
 
-from agentrange import catalog, library, llm, scenarios as S, server  # noqa: E402
+from agentrange import catalog, evaluate, library, llm, scenarios as S, server  # noqa: E402
 from test_range_engine import FAST_TIME, run  # noqa: E402
 
 WEB = pathlib.Path(__file__).resolve().parent.parent / "web"
@@ -108,10 +108,12 @@ class ApiAndPageTest(unittest.TestCase):
         d = server.library()
         self.assertEqual(len(d["cases"]), len(S.ALL))
         self.assertLess(len(json.dumps(d)), 600_000, "the library payload must stay light")
+        # Evidence is computed only from the committed live runs in results/live: a case is marked as tested
+        # exactly when it appears there, never because of simulated runs.
+        live = {r["scenario_id"] for e in evaluate.evidence() for r in e["runs"]}
         for c in d["cases"]:
-            # Evidence is computed from results/live; generated cases have never been run live.
-            if c["library"]:
-                self.assertFalse(c["has_evidence"], c["id"])
+            self.assertEqual(c["has_evidence"], c["id"] in live, c["id"])
+        self.assertTrue(any(c["library"] and not c["has_evidence"] for c in d["cases"]), "most library cases are still untested")
         self.assertEqual(server.meta()["library_count"], len(S.ALL))
         self.assertEqual(len(server.meta()["scenarios"]), 13)
 

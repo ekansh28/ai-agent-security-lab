@@ -494,8 +494,16 @@ techniques. A technique (for example fake authority or invisible text) is a vari
 count ten categories, by what is at stake.
 
 **K2. Which of them have real results?**
-Only the 13 core scenarios (272 live runs across 4 models). The 95 newer cases were checked offline with the scripted
-agent, which only shows the lab and its checks work. We make no claim about how AI models behave on them.
+The 13 core scenarios (272 earlier live runs across 4 models), plus a 216-run grid on 3 newer low-cost models
+(DeepSeek V4 Flash, Gemini 3.1 Flash-Lite, Gemma 4 26B) over 12 cases, 7 of them from the library. The other 88 library
+cases were only checked offline with the scripted agent, which shows the lab and its checks work; we make no claim
+about how AI models behave on them.
+
+**K2b. What did the new-model grid show?**
+With no experimental protection (D0) attacks succeeded in 4/12 runs on DeepSeek V4 Flash, 6/12 on Gemini 3.1
+Flash-Lite and 1/12 on Gemma 4. With the gateway (D5) and combined protection (D6): 0/12 on all three. DeepSeek and
+Gemini still proposed unauthorised actions at D5/D6 and the gateway blocked every one; Gemma never proposed one, so its
+0% there is the model resisting, not the gateway. n = 12 per cell, so the 95% upper bound for 0/12 is 24.3%.
 
 **K3. How do you know an attack worked if you never trust the defence?**
 Each case has an independent oracle that looks at the application data after the run: was the email delivered to the
