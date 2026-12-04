@@ -1,0 +1,3 @@
+# The simulator, tests and dashboard need only the Python standard library (3.10+).
+# Needed only for real Claude runs and the Claude Haiku guard:
+anthropic>=2.0

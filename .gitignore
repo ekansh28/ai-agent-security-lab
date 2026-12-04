@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.claude/
+node_modules/
+.env
+*.env.local
+results/*
+!results/latest/
+.venv/
+venv/
