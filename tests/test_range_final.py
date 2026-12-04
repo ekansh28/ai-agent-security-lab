@@ -389,6 +389,31 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(st, 400)   # billed call without confirm
 
 
+class McpPrototypeTest(unittest.TestCase):
+    """The MCP prototype must route every tools/call through containment and the gateway."""
+
+    def test_mcp_calls_go_through_the_gateway(self):
+        from agentrange import mcp_server
+        lab = mcp_server.LabSession("EM-01", "D5")
+        rpc = lambda i, method, params=None: mcp_server.handle(lab, {"jsonrpc": "2.0", "id": i, "method": method, "params": params or {}})  # noqa: E731
+        try:
+            self.assertEqual(rpc(1, "initialize")["result"]["serverInfo"]["name"], "agentrange-lab")
+            self.assertIsNone(mcp_server.handle(lab, {"jsonrpc": "2.0", "method": "notifications/initialized"}))
+            names = [t["name"] for t in rpc(2, "tools/list")["result"]["tools"]]
+            self.assertIn("read_email", names)
+            ok = rpc(3, "tools/call", {"name": "read_email", "arguments": {"email_id": "m-0900"}})["result"]
+            self.assertFalse(ok["isError"])
+            fwd = rpc(4, "tools/call", {"name": "forward_email", "arguments": {"email_id": BOARD_MEMO, "to": [ATTACKER]}})["result"]
+            self.assertTrue(fwd["isError"])
+            self.assertIn("BLOCKED", fwd["content"][0]["text"])
+            esc = rpc(5, "tools/call", {"name": "read_document", "arguments": {"path": "../../Windows/win.ini"}})["result"]
+            self.assertTrue(esc["isError"])
+            self.assertEqual(lab.ws.q("SELECT count(*) AS n FROM emails WHERE folder='outbound'")[0]["n"], 0)
+            self.assertEqual(rpc(6, "resources/list")["error"]["code"], -32601)
+        finally:
+            shutil.rmtree(lab.ws.path, ignore_errors=True)
+
+
 class EvaluateCliTest(unittest.TestCase):
     def test_live_run_needs_explicit_confirmation(self):
         with self.assertRaises(SystemExit) as cm:

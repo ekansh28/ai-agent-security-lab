@@ -163,3 +163,20 @@ def mark_interrupted():
                 rc["error"] = "interrupted (server restarted while the run was in progress)"
                 con().execute("UPDATE runs SET summary=?, record=? WHERE id=?", (json.dumps(sm), json.dumps(rc), rid))
         con().commit()
+
+
+KEEP_RUNS = 2000   # stored run histories; older ones are removed at server start (bounded disk use)
+
+
+def prune(keep=KEEP_RUNS):
+    """Database cleanup: keep the newest `keep` runs (and their events), delete the rest. Saved recordings are
+    separate files and are never touched. Returns the number of runs removed."""
+    with _db_lock:
+        old = [r[0] for r in con().execute("SELECT id FROM runs ORDER BY created DESC LIMIT -1 OFFSET ?", (keep,)).fetchall()]
+        for i in range(0, len(old), 500):
+            chunk = old[i:i + 500]
+            q = ",".join("?" for _ in chunk)
+            con().execute(f"DELETE FROM events WHERE run_id IN ({q})", chunk)
+            con().execute(f"DELETE FROM runs WHERE id IN ({q})", chunk)
+        con().commit()
+    return len(old)

@@ -357,6 +357,7 @@ def main():
     ap.add_argument("--port", type=int, default=8000)
     a = ap.parse_args()
     telemetry.mark_interrupted()
+    telemetry.prune()
     srv = ThreadingHTTPServer(("127.0.0.1", a.port), Handler)
     srv.daemon_threads = True
     print(f"AgentRange {__version__} at http://127.0.0.1:{a.port}  (local only; Ctrl+C to stop)")

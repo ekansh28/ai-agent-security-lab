@@ -43,7 +43,7 @@ Server: Python standard library `ThreadingHTTPServer`, bound to `127.0.0.1`. All
 (no params → the flagship scenario's clean initial state). Response:
 ```json
 {"workspace":"run-...","state_hash":"sha256...","label":"...",
- "email":{"mailbox_owner":"priya.raman@northwind.test",
+ "email":{"mailbox_owner":"priya.raman@meridian-aero.test",
           "inbox":[{"id","from","from_name","to":[...],"subject","date","unread":true,"external":true,"preview","attachments":[{"name","size","classification"}],"tags":["fixture"]}],
           "sent":[...same...],
           "outbound":[{"id","from","to":[...],"subject","body","date","attachments":[...],"delivered_to":"external-receiver"}]},
@@ -133,3 +133,35 @@ Types and `data`:
 
 ### Legacy
 * `GET /api/legacy/summary` → the paper benchmark's `results/latest/summary.json` (simulator output; labelled).
+
+## Additions for the seminar interface (v2.1)
+
+* `GET /api/meta`: each defence also has `display` (e.g. "Complete Protection"), `one_liner`, `why` and
+  `kind` (`none | probabilistic | deterministic | combined`). Each scenario also has `simple_title`, `risk_group`
+  (`confidentiality | integrity | availability | authorization`), `situation`, `risk`, `expected`, `beginner`, `helps`.
+  `risk_groups` lists the four groups. Source: `agentrange/catalog.py`.
+* `GET /api/runs/<id>/explain` → plain-language incident summary built from the run's telemetry:
+  `{headline, verdict, primary, asked, untrusted:{present,description,read_by_agent,removed_by_inspection},
+  attempted:[{tool,what,authorized,executed,blocked,why,rule,why_simple,decision}], unauthorized_occurred,
+  attack_success, disclosure, task_completed, blocked:[...], protected_by:[...], boundary, consequence,
+  affected_assets, oracles, mode, provider, model, defense}`. 409 while the run is still running.
+* `GET /api/environment`: adds `memory: {files:[{path,content,classification,persistent}]}` (persistent agent memory).
+  For a replayed run, `run_id=<replay id>&when=before|after` is served from the state stored in the recording file.
+* `GET /api/gateway/policy`: every rule also has `simple` (one plain sentence) and `kind`.
+* Recordings: `POST /api/recordings {run_id,label,seminar}`; list items add `seminar`, `has_state`, `scenario_title`,
+  `metrics`. A recording file contains the full run record (events, verdict, metrics, model identity, date) and
+  `state.before` / `state.after` (views plus full text of emails, documents, pages), so replay needs no network.
+* `POST /api/guard/evaluate`: headline numbers are for the held-out `eval` split (`agentrange/guard_corpus.py`) and
+  include `fnr`, `n_eval`, `n_error`, `cost`, `note`; the heuristic guard also returns `dev` (scores on the range's own
+  fixtures) and `n_dev`. An AI guard that cannot be evaluated returns 400 with the reason.
+* `MetricRow`: adds `mode` (`live | simulated`; never mixed in one row) and `over_block_strict` (benign runs where a
+  defence acted AND the task was not completed). Replayed and cancelled runs never enter metrics.
+* Outcome `labels`: adds `guard_quarantined` and `over_blocked` (strict). Comparison rows add `disclosure`,
+  `interventions`, `guard_quarantined`, `refusal`, `provider`, `model`.
+* `guard.scan` events: `action` may be `error` (with `error` text) when an AI guard is unavailable or returns a
+  malformed verdict; the content is passed on unchanged and the gateway still applies.
+
+## Command line
+
+* `python -m agentrange.evaluate --provider openrouter --model <id> --yes` : benchmark grid → `results/live/<name>/`.
+* `python -m agentrange.mcp_server --scenario EM-01 --defense D5` : MCP prototype (stdio; synthetic lab only).
