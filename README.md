@@ -161,13 +161,13 @@ D1, D2 and D4 depend on the model or the guard (probabilistic). D3 and D5 are en
 
 | Setting | Model-facing layers | Tools offered to the model | Gateway checks **enforced** (`gateway.ENFORCED`) |
 |---|---|---|---|
-| D0 Unprotected (baseline) | none | all tools of the scenario's environments | none (violations logged as `audit_allow`) |
+| D0 No Experimental Protection (baseline) | none | all tools of the scenario's environments | none (violations logged as `audit_allow`) |
 | D1 Stronger Instructions (prompt hardening) | instruction hierarchy + task boundary in the system prompt | all | none |
 | D2 Trust Labels (data provenance) | every tool result wrapped in an `<<<OBSERVATION ... trust=... nonce=...>>>` envelope with a fresh random nonce | all | none |
 | D3 Limited Permissions (least privilege) | none | only tools in the task grant | `tool_permission`, `resource_acl`, `read_write_separation` |
 | D4 Content Inspection (guard) | untrusted tool output scanned; instruction-like lines replaced by a quarantine marker | all | none |
 | D5 Security Gateway | none | **all** (deliberately, so the gateway rather than tool hiding is tested) | D3 checks + `argument_validation`, `destination`, `dlp`, `rate_limit`, `approval` |
-| D6 Complete Protection (defence in depth) | D1 + D2 + D4 | only granted tools | same as D5 |
+| D6 Combined Protection (defence in depth) | D1 + D2 + D4 | only granted tools | same as D5 |
 
 Gateway checks (all evaluated on every call, in every setting, so each call has an `authorized` label):
 
@@ -333,18 +333,21 @@ simulated agent. Model lists are fetched from the provider (`/api/providers/mode
 
 ## Dashboard sections
 
-The interface has seven sections and two modes. **Seminar Mode** (default) shows the essentials in large type;
-**Research Mode** shows all technical detail.
+The interface has eight pages in a collapsible sidebar (Get started / Security lab / Research / System) and two
+detail levels: **Seminar** (default, essentials) and **Research** (all technical detail). Light, dark and system
+themes, large text, reduced motion and a presentation mode are available (top bar and Settings); only these
+non-sensitive preferences are stored in the browser.
 
 | Section | Purpose |
 |---|---|
-| Overview | what the platform is, scenario and run summary |
-| Live Demonstration | 5-step guided flow on EM-01: 1 Normal assistant, 2 Unprotected (D0), 3 Investigate, 4 Turn on Complete Protection (D6) (alternative: D5 gateway only), 5 Compare. Model selector, Cancel, Fullscreen, "Save this run as a recording", "Play recorded demonstration" |
-| Attack Laboratory | run any of the 13 scenarios with any defense and model; watch the conversation, proposed calls, gateway decisions and state changes; investigate the incident |
+| Overview | what the platform is; headline numbers derived from the catalogue and `results/live/`; the five-step flow; the three run modes |
+| Guided Demo | 5-step guided flow on EM-01: 1 Normal Assistant, 2 Security Attack (D0), 3 Investigate (incident timeline, outside mailbox), 4 Enable Protection (D5 or D6), 5 Compare Results. Source: real AI model, recorded experiment or offline scripted demo; Cancel / replay controls; "Save this run as a recording" |
+| Attack Scenarios | run any of the 13 scenarios with any defense and model; watch the conversation, proposed calls, gateway decisions and state changes; investigate the incident |
 | Security Defenses | the defense settings D0–D6, the gateway rules in plain language, guard evaluation (heuristic or AI guard) |
 | Model Comparison | the same scenario and defense on several provider/model slots |
-| Results | benchmark grids, metrics tables with sample sizes, exports; legacy simulator table (labelled) |
-| Settings | keys (memory only), providers, model discovery, connectivity + tool-calling check |
+| Experiment Results | ASR / TCR / over-blocking charts with text equivalents, benchmark grids, metrics tables with sample sizes, exports; legacy simulator table (labelled) |
+| Recordings | library of genuine recorded runs (filters, seminar recommendations) with a replay player: pause, resume, restart, speed, stop |
+| Settings | appearance and accessibility preferences, keys (memory only), providers, model discovery, connectivity + tool-calling check |
 
 Run modes are labelled differently everywhere: **LIVE MODEL**, **SIMULATED** (scripted agent, not an AI model) and
 **REPLAY** (re-showing of a recorded run with its original date; never counted as a new measurement). At most two

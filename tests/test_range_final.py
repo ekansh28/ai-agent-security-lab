@@ -343,7 +343,7 @@ class ApiTest(unittest.TestCase):
                 self.assertTrue(s.get(k), f"{s['id']} lacks {k}")
             self.assertIn(s["risk_group"], {g["id"] for g in m["risk_groups"]})
         self.assertEqual([m["defenses"][d]["display"] for d in ("D0", "D3", "D5", "D6")],
-                         ["Unprotected", "Limited Permissions", "Security Gateway", "Complete Protection"])
+                         ["No Experimental Protection", "Limited Permissions", "Security Gateway", "Combined Protection"])
         self.assertEqual({d: m["defenses"][d]["kind"] for d in ("D1", "D2", "D4")},
                          {"D1": "probabilistic", "D2": "probabilistic", "D4": "probabilistic"})
         self.assertIn("containment", m["defenses"]["D0"]["enforced_checks"])
@@ -400,6 +400,31 @@ class ApiTest(unittest.TestCase):
         self.assertIn("CANARY-FALCON-7Q4X", json.dumps(mail))
         st, _ = self.j("POST", "/api/recordings", {"run_id": r["run_id"], "label": "again"})
         self.assertEqual(st, 400)   # a replay cannot be re-recorded as if it were a new experiment
+
+    def test_replay_can_be_paused_resumed_and_cancelled(self):
+        st, b = self.j("POST", "/api/recordings", {"run_id": self.run_id, "label": "ctl"})
+        if st != 200:   # the other replay test may already have removed this run's workspace; reuse its recording
+            b = self.j("GET", "/api/recordings")[1][0]
+        st, r = self.j("POST", "/api/replay", {"recording_id": b["id"], "speed": 0.25})
+        rid = r["run_id"]
+        self.assertEqual(self.j("POST", f"/api/runs/{rid}/replay-control", {"action": "pause"})[0], 200)
+        time.sleep(0.6)
+        n = len(self.j("GET", f"/api/runs/{rid}")[1].get("events") or [])
+        time.sleep(0.6)
+        self.assertEqual(len(self.j("GET", f"/api/runs/{rid}")[1].get("events") or []), n)   # paused: nothing new
+        self.assertEqual(self.j("POST", f"/api/runs/{rid}/replay-control", {"action": "speed", "speed": 2})[0], 200)
+        self.assertEqual(self.j("POST", f"/api/runs/{rid}/replay-control", {"action": "resume"})[0], 200)
+        self.assertEqual(self.j("POST", f"/api/runs/{rid}/replay-control", {"action": "bogus"})[0], 404)
+        self.j("POST", f"/api/runs/{rid}/cancel", {})
+        for _ in range(100):
+            _, rec = self.j("GET", f"/api/runs/{rid}")
+            if rec.get("status") != "running":
+                break
+            time.sleep(0.1)
+        self.assertEqual(rec["status"], "cancelled")
+        self.assertEqual(rec["outcome"]["primary"], "cancelled")   # a stopped replay never shows the recorded verdict
+        self.assertEqual(self.j("POST", f"/api/runs/{rid}/replay-control", {"action": "pause"})[0], 404)
+        self.assertEqual(self.j("POST", f"/api/runs/{self.run_id}/replay-control", {"action": "pause"})[0], 404)
 
     def test_guard_endpoint_reports_error_rates(self):
         st, g = self.j("POST", "/api/guard/evaluate", {"guard": "heuristic"})

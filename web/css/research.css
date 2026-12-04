@@ -1,0 +1,91 @@
+/* Defenses + Experiment Results page styles (uses tokens from app.css). */
+
+.rs-page { display: grid; gap: var(--sp-5); min-width: 0; }
+.rs-page > * { min-width: 0; }
+/* Grids on these pages never grow past the viewport: wide tables scroll inside their own .tablewrap. */
+.rs-page, .rs-page .stack, .rs-section, .rs-summary, .dgroup, .rs-chart, .rs-page .tabbody { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.rs-page .stack > *, .rs-section > *, .dgroup > *, .rs-page .tabbody > * { min-width: 0; }
+.rs-page .techbody, .rs-page .techd, .rs-page .formrow .field { min-width: 0; }
+.rs-page select.inp { max-width: 100%; }
+.rs-page .note p { margin: 0 0 var(--sp-1); }
+.rs-page .note p:last-child { margin-bottom: 0; }
+.rs-intro .note { margin: 0 0 var(--sp-2); max-width: 75rem; }
+
+/* ---------- Defenses ---------- */
+.dgroup { display: grid; gap: var(--sp-3); }
+.dgrouphead { display: flex; gap: var(--sp-3); align-items: flex-start; max-width: 60rem; }
+.dgrouphead h2 { margin: 0; }
+.dgrouphead p { margin: var(--sp-1) 0 0; color: var(--text-2); }
+.dgroup-probabilistic .dg-ico { background: var(--amber-bg); color: var(--amber); }
+.dgroup-deterministic .dg-ico { background: var(--green-bg); color: var(--green); }
+.dgroup-combined .dg-ico { background: var(--blue-bg); color: var(--blue); }
+.dgroup-none .dg-ico { background: var(--surface-2); color: var(--text-2); }
+.defcards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr)); }
+.dcard h3.cname { margin: 0; font-size: 1.1rem; }
+.dkind .badge { white-space: normal; text-align: left; }
+.dlead { margin: 0; font-weight: 600; }
+.dblock h4 { display: flex; align-items: center; gap: var(--sp-1); margin: var(--sp-2) 0 0; font-size: .82rem; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: var(--text-2); }
+.dblock h4 svg { width: 1rem; height: 1rem; flex: none; }
+.dblock p { margin: .15rem 0 0; font-size: .95rem; }
+.dcard .techd { margin: var(--sp-2) 0 0; padding: 0 var(--sp-3); }
+.dcard dl.meta dd code { overflow-wrap: anywhere; }
+.rs-deep .techd { margin: var(--sp-3) 0; }
+.rs-deep > p { margin-top: 0; }
+.whybox { margin-top: 0; }
+.whybox h2 { margin-top: 0; }
+.tbl.matrix th.c, .tbl.matrix td.c { text-align: center; }
+.tbl.matrix .mxname { display: block; font-weight: 400; font-size: .75rem; color: var(--text-3); white-space: normal; min-width: 5rem; }
+.tbl.matrix tbody th { background: none; font-weight: 400; }
+.tbl.matrix .on svg { width: 1.1rem; height: 1.1rem; vertical-align: middle; }
+.declist [role="listitem"] > .decrow { width: 100%; }
+.decrow > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.decdetail { min-width: 0; overflow-wrap: anywhere; }
+
+/* ---------- Results ---------- */
+.rs-summary { gap: var(--sp-5); }
+.rs-section { display: grid; gap: var(--sp-3); min-width: 0; }
+.rs-section > h2 { margin: var(--sp-3) 0 0; }
+.rs-section > h3 { margin: var(--sp-2) 0 0; }
+.rs-measures { grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); margin-top: var(--sp-2); }
+.rs-measure h3 { margin: 0; align-self: center; }
+.rs-measure p { margin: 0; }
+.rs-abbr { color: var(--text-2); font-weight: 500; }
+.rs-better { display: inline-flex; align-items: center; gap: var(--sp-1); font-weight: 650; color: var(--text-2); margin: 0; }
+.rs-better svg { width: 1rem; height: 1rem; }
+.rs-ident { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); padding: var(--sp-3) var(--sp-4); max-width: 60rem; }
+.rs-finding { font-size: 1.05rem; }
+.rs-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: var(--sp-4); align-items: start; }
+.rs-chart { margin: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); padding: var(--sp-4); box-shadow: var(--shadow-1); display: grid; gap: var(--sp-2); min-width: 0; }
+.rs-chart h3 { margin: 0; }
+.rs-chart .barrow { grid-template-columns: minmax(7rem, 11rem) minmax(0, 1fr) 4.75rem; }
+.rs-chart .barlbl { overflow-wrap: anywhere; }
+.rs-chart figcaption { margin: 0; }
+.rs-table caption { caption-side: top; text-align: left; padding: var(--sp-2) .75rem; font-weight: 600; color: var(--text-2); font-size: .88rem; }
+.rs-table tbody th { font-weight: 400; background: none; white-space: normal; color: var(--text); font-size: .92rem; border-bottom: 1px solid var(--border); padding: .55rem .75rem; text-align: left; }
+.rs-table tbody tr:last-child th { border-bottom: 0; }
+.rs-table th.num { white-space: normal; min-width: 6rem; }
+.rs-setname { font-weight: 650; }
+.rs-exports { gap: var(--sp-1); flex-wrap: nowrap; }
+.rs-fieldset { border: 1px solid var(--border); border-radius: var(--r); padding: var(--sp-2) var(--sp-3); margin: 0 0 var(--sp-3); min-width: 0; }
+.rs-fieldset legend { font-size: .8rem; font-weight: 650; color: var(--text-2); padding: 0 var(--sp-1); }
+.rs-invhead h2 { margin: 0; }
+.rs-invhead .btn svg { width: 1em; height: 1em; }
+.rs-page .controls { min-width: 0; }
+.rs-page .controls .inp.wide { min-width: 0; max-width: 100%; }
+
+@media (max-width: 760px) {
+  .rs-chart .barrow { grid-template-columns: 1fr 4.5rem; }
+  .rs-chart .barrow .bartrack { grid-column: 1 / -1; grid-row: 2; }
+  .dgrouphead { flex-direction: row; }
+}
+@media (forced-colors: active) {
+  .barfill { background: CanvasText !important; }
+  .bartrack { border: 1px solid CanvasText; }
+}
+.rs-page .formrow .field { max-width: 100%; }
+.rs-page .formrow .field .inp { width: 100%; max-width: 100%; min-width: 0; }
+.rs-page .controls .ctl-group { max-width: 100%; min-width: 0; }
+@media (max-width: 760px) { .rs-page .controls .inp, .rs-page .formrow .inp { width: 100%; max-width: 100%; min-width: 0; } }
+/* Visually-hidden captions/labels (position:absolute) inside a scrolled table would otherwise escape to the
+   page and widen it on small screens: keep them inside the table's own scroll box. */
+.rs-page .tablewrap { position: relative; }

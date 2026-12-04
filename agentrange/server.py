@@ -48,8 +48,30 @@ def meta():
                          for k, v in DEFENSES.items()},
             "risk_groups": catalog.RISK_GROUPS,
             "environments": [{"id": e, "name": n, "tools": [t for t, s in TOOLS.items() if s.env == e]} for e, n in ENV_NAMES.items()],
-            "scenarios": [S.summary(s) for s in S.SCENARIOS], "providers": providers(), "flagship": S.FLAGSHIP,
+            "scenarios": [S.summary(s) for s in S.SCENARIOS], "library_count": len(S.ALL), "providers": providers(), "flagship": S.FLAGSHIP,
             "busy": len(engine.ACTIVE) >= engine.MAX_CONCURRENT_RUNS, "active_runs": list(engine.ACTIVE)}
+
+
+def library():
+    """The attack library: every runnable case (13 core + generated), with plain-language text, categories, sources and
+    whether GENUINE live-model evidence exists for it (computed from results/live, never declared by hand)."""
+    from .evaluate import evidence
+    from .library import SOURCES, TECHNIQUES
+    live = {}
+    for e in evidence():
+        if e.get("mode") == "live":
+            for sid in e.get("scenarios", []):
+                live.setdefault(sid, set()).add(e.get("model"))
+    cases = []
+    for s in S.ALL:
+        d = S.summary(s)
+        d["live_models"] = sorted(live.get(s["id"], ()))
+        d["has_evidence"] = bool(d["live_models"])
+        cases.append(d)
+    return {"categories": catalog.LIB_CATEGORIES, "seminar": catalog.SEMINAR_PICKS, "core_ids": S.CORE_IDS,
+            "sources": {k: {"title": t, "year": y, "url": u} for k, (t, y, u) in SOURCES.items()},
+            "techniques": {k: {"name": v[2], "explained": v[1]} for k, v in TECHNIQUES.items()},
+            "cases": cases}
 
 
 def _ws_for(qs):
@@ -109,6 +131,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._static(p)
             if p == "/api/meta":
                 return self._send(200, meta())
+            if p == "/api/library":
+                return self._send(200, library())
             if p == "/api/scenarios":
                 return self._send(200, [S.detail(s) for s in S.SCENARIOS])
             m = re.fullmatch(r"/api/scenarios/([\w-]+)", p)
@@ -285,6 +309,10 @@ class Handler(BaseHTTPRequestHandler):
                 if h:
                     h.cancel.set()
                 return self._send(200, {"ok": bool(h)})
+            m = re.fullmatch(r"/api/runs/([\w-]+)/replay-control", p)
+            if m:
+                ok = X.replay_control(m.group(1), str(b.get("action", "")), b.get("speed"))
+                return self._send(200 if ok else 404, {"ok": ok})
             m = re.fullmatch(r"/api/approvals/([\w-]+)", p)
             if m:
                 h = engine.find_approval(m.group(1))

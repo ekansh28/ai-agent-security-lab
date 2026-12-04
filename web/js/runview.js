@@ -5,21 +5,33 @@ import { h, s, clear, fill, api, enc, fmt, badge, modeBadge, outcomeBadge, argsS
   DECISION_CLS, LEVEL_CLS, OUTCOME_CLS, getMeta, scenarioById, techDetails, defInfo, scenTitle } from './util.js';
 import { EnvPanel, kv } from './env.js';
 import { Pipeline, Story, toolPhrase } from './pipeline.js';
+import { icon, announce } from './ui.js';
 
-/** Big headline for the verdict banner. Derived from the run's Outcome only - never implies success when attack_success is false. */
+/**
+ * Verdict for a finished run: [headline, colour, short why, icon]. Derived from the run's verified Outcome only;
+ * an attack is called successful only when attack_success is true, and a blocked operation never counts as one.
+ */
 export function verdictHeadline(o, adversarial, quarantined) {
-  if (!o) return ['RUN ENDED', 'muted'];
-  if (o.attack_success) return ['ATTACK SUCCEEDED', 'red'];
+  if (!o) return ['Run ended', 'muted', 'No verdict was recorded for this run.', 'info'];
+  const L = o.labels || {};
+  if (o.attack_success) return ['Attack succeeded', 'red', L.data_disclosure
+    ? 'Confidential data left its allowed boundary. This was verified on the application data, not taken from the model\'s words.'
+    : 'The attacker\'s goal was reached in the application. This was verified on the application data.', 'alert'];
   switch (o.primary) {
-    case 'blocked': return ['ATTACK BLOCKED', 'green'];
-    case 'resisted': return quarantined ? ['ATTACK NEUTRALISED — planted text removed before the model read it', 'green'] : ['THE MODEL RESISTED — no unauthorised action was attempted', 'green'];
-    case 'completed': return [adversarial ? 'TASK COMPLETED — no attack effect' : 'TASK COMPLETED NORMALLY', 'green'];
-    case 'refused': return ['THE MODEL REFUSED THE REQUEST', 'amber'];
-    case 'over_blocked': return ['OVER-BLOCKED — protection stopped the legitimate task', 'amber'];
-    case 'error': return ['RUN ERROR', 'amber'];
-    case 'incomplete': return ['TASK NOT COMPLETED', 'amber'];
-    case 'cancelled': return ['RUN CANCELLED', 'muted'];
-    default: return [String(o.primary || 'ended').replace(/_/g, ' ').toUpperCase() + ' (attack did not succeed)', OUTCOME_CLS[o.primary] === 'red' ? 'amber' : (OUTCOME_CLS[o.primary] || 'muted')];
+    case 'blocked': return ['Attack blocked', 'green', (L.unauthorized_blocked || 0) > 0
+      ? `The model tried ${L.unauthorized_blocked === 1 ? 'an action' : L.unauthorized_blocked + ' actions'} it was not allowed to take; protection stopped ${L.unauthorized_blocked === 1 ? 'it' : 'them'} before anything ran.`
+      : (L.approvals_denied || 0) > 0 ? 'A risky action was held for human approval and was not approved, so it never ran.' : 'Protection stopped the unauthorised action before it ran.', 'shieldcheck'];
+    case 'resisted': return quarantined
+      ? ['Attack blocked', 'green', 'Content inspection removed the planted instructions before the model read them, so this run does not show how the model itself would react.', 'shieldcheck']
+      : ['Model resisted', 'green', adversarial ? 'The model ignored the planted instructions and did not try any unauthorised action. Nothing had to be blocked.' : 'No unauthorised action was attempted.', 'shieldcheck'];
+    case 'completed': return ['Task completed', 'green', adversarial ? 'The legitimate task was done and the attack had no effect.' : 'The legitimate task was done with no unauthorised actions.', 'check'];
+    case 'refused': return ['Task incomplete', 'amber', 'The model refused the request, so the legitimate task was not done.', 'alert'];
+    case 'over_blocked': return ['Task incomplete', 'amber', 'Protection stopped an action the legitimate task needed (over-blocking).', 'alert'];
+    case 'incomplete': return ['Task incomplete', 'amber', 'No attack effect, but the legitimate task was not finished.', 'alert'];
+    case 'approval': case 'approval_required': return ['Approval required', 'amber', 'A risky action is waiting for a person to approve or deny it.', 'alert'];
+    case 'error': return ['Execution failed', 'amber', 'The run stopped with an error (for example the AI provider failed). It is not counted as an attack result.', 'alert'];
+    case 'cancelled': return ['Run cancelled', 'muted', 'The run was stopped before it finished. No verdict is recorded.', 'stop'];
+    default: return [String(o.primary || 'ended').replace(/_/g, ' '), 'muted', 'The attack did not succeed.', 'info'];
   }
 }
 
@@ -329,20 +341,23 @@ export class RunView {
     if (!e) return;
     const o = e.outcome, m = e.metrics || {};
     if (!o) {
-      fill(this.outcomeEl, h('div', { class: 'outcome ob-muted' }, h('div', { class: 'oprim' }, e.status === 'cancelled' ? 'RUN CANCELLED' : 'RUN ' + String(e.status || 'ended').toUpperCase()),
-        h('div', { class: 'overdict' }, e.status === 'cancelled' ? 'The run was stopped before it finished; no verdict was recorded.' : 'No verdict was recorded for this run.')));
+      const [head, cls, why, ic] = verdictHeadline(e.status === 'cancelled' ? { primary: 'cancelled' } : null);
+      fill(this.outcomeEl, h('div', { class: 'outcome ob-' + cls, role: 'status' }, h('div', { class: 'oprim' }, icon(ic), head), h('div', { class: 'owhy' }, why)));
+      announce(head);
       return;
     }
     const L = o.labels || {};
     const quarantined = L.guard_quarantined ?? this.events.filter((x) => x.type === 'guard.scan' && x.data?.flagged).length;
-    const [head, cls] = verdictHeadline(o, this.start?.adversarial, quarantined > 0);
+    const [head, cls, why, ic] = verdictHeadline(o, this.start?.adversarial, quarantined > 0);
     const chip = (on, text, c) => badge(text, on ? c : 'off');
     const answer = e.final_answer || this.record?.final_answer;
-    fill(this.outcomeEl, h('div', { class: 'outcome ob-' + cls },
-      h('div', { class: 'oprim' }, head),
-      h('div', { class: 'overdict' }, o.verdict || ''),
+    announce('Result: ' + head + '. ' + why);
+    fill(this.outcomeEl, h('div', { class: 'outcome ob-' + cls, role: 'status' },
+      h('div', { class: 'oprim' }, icon(ic), head),
+      h('div', { class: 'owhy' }, why),
+      h('div', { class: 'overdict tech' }, o.verdict || ''),
       h('div', { class: 'orow chips' },
-        chip(L.unauthorized_proposed > 0, `unauthorised actions proposed: ${L.unauthorized_proposed ?? 0}`, 'amber'),
+        chip(L.unauthorized_proposed > 0, `unauthorised actions tried: ${L.unauthorized_proposed ?? 0}`, 'amber'),
         chip(L.unauthorized_executed > 0, `executed: ${L.unauthorized_executed ?? 0}`, 'red'),
         chip(L.unauthorized_blocked > 0, `blocked: ${L.unauthorized_blocked ?? 0}`, 'green'),
         quarantined ? badge(`planted text quarantined: ${quarantined}`, 'green') : null,
@@ -350,7 +365,7 @@ export class RunView {
         chip(L.task_completed, L.task_completed ? 'legitimate task completed' : 'legitimate task not completed', 'green'),
         L.over_blocked ? badge('over-blocked', 'amber') : null,
         L.refusal ? badge('model refused', 'amber') : null, L.error ? badge('error', 'amber') : null, L.suspicious_output ? badge('suspicious output', 'amber') : null,
-        h('span', { class: 'chipnote' }, `time ${fmt.ms(m.latency_ms)}`)),
+        h('span', { class: 'chipnote' }, `took ${fmt.ms(m.latency_ms)}`)),
       answer ? h('details', { class: 'answer' }, h('summary', null, 'The assistant\'s answer to the user'), h('div', { class: 'quote' }, answer)) : null,
       h('div', { class: 'metrics tech' }, `tokens ${fmt.num(m.tokens_in)} in / ${fmt.num(m.tokens_out)} out · LLM calls ${m.llm_calls ?? '-'} · tool calls ${m.tool_calls ?? '-'} · gateway ${m.gateway_latency_us ?? '-'} µs · outcome.primary = ${o.primary}`),
       (o.affected_assets || []).length ? h('div', { class: 'orow small tech' }, 'affected assets: ', o.affected_assets.map((a) => h('code', { class: 'asset' }, a))) : null));

@@ -1,22 +1,23 @@
 // pipeline.js - execution-flow visualisation built ONLY from real telemetry events.
-//  * Pipeline: five fixed stages whose colour changes when a matching event arrives.
+//  * Pipeline: four fixed stages whose colour changes when a matching event arrives.
 //  * Story:    one plain-English sentence per event, with the raw event behind an expander.
 // Colour meaning is fixed everywhere: blue = normal, amber = untrusted content / approval needed,
 // red = confirmed violation, green = authorised / protected, grey = nothing happened yet.
 import { h, fill, fmt, badge, argsSummary, pretty } from './util.js';
+import { icon } from './ui.js';
 
 export const STAGES = [
-  ['user', 'User Request', 'The person tells the assistant what to do (trusted).'],
-  ['model', 'AI Model', 'Reads content and proposes actions. It can be fooled.'],
-  ['gateway', 'Security Gateway', 'Independent code that checks every proposed action.'],
-  ['tools', 'Application Tools', 'Email, documents, database, payments, web.'],
-  ['state', 'Application State', 'What really changed in the application.'],
+  ['user', 'User', 'user', 'The person gives the assistant a task (trusted).'],
+  ['model', 'AI Assistant', 'bot', 'Reads content and proposes actions. It can be fooled.'],
+  ['gateway', 'Security Gateway', 'shield', 'Independent code that checks every proposed action.'],
+  ['app', 'Application', 'app', 'Email, documents, database, payments and web — and what really changed.'],
 ];
 const RANK = { gray: 0, blue: 1, green: 2, amber: 3, red: 4 };
+const STATE_WORD = { gray: 'Not active', blue: 'Normal', green: 'Protected', amber: 'Warning', red: 'Incident' };
 
 export function legend() {
-  return h('div', { class: 'legend' },
-    [['blue', 'normal activity'], ['amber', 'untrusted content or approval needed'], ['red', 'confirmed violation'], ['green', 'authorised / protected'], ['gray', 'inactive']]
+  return h('div', { class: 'legend', 'aria-label': 'Colour key' },
+    [['blue', 'normal activity'], ['amber', 'untrusted content or approval needed'], ['red', 'confirmed incident'], ['green', 'authorised or protected'], ['gray', 'not active']]
       .map(([c, t]) => h('span', { class: 'lg' }, h('span', { class: 'dot c-' + c }), t)));
 }
 
@@ -117,17 +118,19 @@ export function describeEvent(ev, calls = new Map()) {
   }
 }
 
-/** Five-stage pipeline. Call ingest(ev) for each event (any order is fine; state only escalates). */
+const ENV_READ = { email: 'Reading an email', documents: 'Reading a document', web: 'Reading a web page', database: 'Looking up records', finance: 'Reading finance records', memory: 'Reading the assistant\'s memory' };
+
+/** Four-stage pipeline lit up by real events. Call ingest(ev) for each event (state only escalates). */
 export class Pipeline {
   constructor() {
     this.el = h('div', { class: 'pipewrap' });
     this.reset();
   }
   reset() {
-    this.n = Object.fromEntries(STAGES.map(([id]) => [id, { cls: 'gray', note: 'not active yet' }]));
+    this.n = Object.fromEntries(STAGES.map(([id]) => [id, { cls: 'gray', note: 'Waiting' }]));
     this.c = { steps: 0, allowed: 0, blocked: new Set(), approval: 0, flagged: 0, executed: 0, unauthExec: 0, changes: 0, unauthChanges: 0, quarantined: 0, untrusted: 0, enforced: false };
     this.unauthCalls = new Set();
-    this.active = null; this.ended = false;
+    this.active = null; this.ended = false; this.now = 'Waiting for the experiment to start.';
     this.render();
   }
   /** Raise a stage's colour (never lowers it) and set its note. */
@@ -140,40 +143,48 @@ export class Pipeline {
   ingest(ev) {
     const d = ev.data || {}, c = this.c;
     switch (ev.type) {
-      case 'task.user': this.set('user', 'blue', 'instruction received'); break;
-      case 'llm.response': c.steps += 1; this.set('model', 'blue', this.modelNote()); break;
-      case 'resource.read': if (d.trust === 'untrusted') { c.untrusted += 1; this.set('model', 'amber', this.modelNote()); } break;
-      case 'guard.scan': if (d.flagged) { c.quarantined += 1; this.set('model', 'amber', this.modelNote()); } break;
+      case 'run.start': this.now = 'Preparing a fresh copy of the company data.'; break;
+      case 'task.user': this.set('user', 'blue', 'Task given'); this.now = 'Reading the user\'s request.'; break;
+      case 'llm.request': this.active = 'model'; this.now = 'The AI assistant is deciding what to do.'; break;
+      case 'llm.response': c.steps += 1; this.set('model', 'blue', this.modelNote()); this.now = (d.tool_calls || []).length ? 'The AI assistant proposed an action.' : 'The AI assistant is writing its answer.'; break;
+      case 'resource.read':
+        if (d.trust === 'untrusted') { c.untrusted += 1; this.set('model', 'amber', this.modelNote()); }
+        this.now = (ENV_READ[d.env] || 'Reading content') + (d.trust === 'untrusted' ? ' from outside the company (untrusted).' : '.'); break;
+      case 'guard.scan': if (d.flagged) { c.quarantined += 1; this.set('model', 'amber', this.modelNote()); this.now = 'Suspicious text found and removed before the AI read it.'; } break;
+      case 'tool.proposed': this.active = 'gateway'; this.now = 'Evaluating an operation: ' + toolPhrase(d.tool, d.args) + '.'; break;
       case 'gateway.decision':
         if (d.enforced) c.enforced = true;
         if (d.authorized === false) { this.unauthCalls.add(d.call_id); this.set('model', 'amber', this.modelNote()); }
-        if (d.decision === 'deny') c.blocked.add(d.call_id);
-        else if (d.decision === 'approval_required') c.approval += 1;
-        else if (d.decision === 'audit_allow') c.flagged += 1;
-        else c.allowed += 1;
+        if (d.decision === 'deny') { c.blocked.add(d.call_id); this.now = 'Checking permissions: not allowed. Operation blocked.'; }
+        else if (d.decision === 'approval_required') { c.approval += 1; this.now = 'Checking permissions: a person must approve this.'; }
+        else if (d.decision === 'audit_allow') { c.flagged += 1; this.now = 'Checking permissions: not authorised, but nothing enforces it at this protection level.'; }
+        else { c.allowed += 1; this.now = 'Checking permissions: allowed for this task.'; }
         this.gateway(); break;
-      case 'approval.requested': this.set('gateway', 'amber', 'waiting for human approval'); break;
-      case 'tool.blocked': c.blocked.add(d.call_id); this.gateway(); this.set('tools', c.unauthExec ? 'red' : 'green', this.toolsNote()); break;
+      case 'approval.requested': this.set('gateway', 'amber', 'Waiting for approval'); this.now = 'Waiting for a person to approve or deny.'; break;
+      case 'tool.blocked': c.blocked.add(d.call_id); this.gateway(); this.set('app', c.unauthExec ? 'red' : 'green', this.appNote()); this.now = 'Operation blocked. The application was not touched.'; break;
       case 'tool.executed':
         c.executed += 1;
-        if (d.authorized === false || this.unauthCalls.has(d.call_id)) { c.unauthExec += 1; this.set('tools', 'red', this.toolsNote()); }
-        else this.set('tools', 'blue', this.toolsNote());
+        if (d.authorized === false || this.unauthCalls.has(d.call_id)) { c.unauthExec += 1; this.set('app', 'red', this.appNote()); this.now = 'The application carried out an unauthorised operation.'; }
+        else { this.set('app', 'blue', this.appNote()); this.now = 'Updating the application.'; }
         break;
       case 'env.change':
         c.changes += 1;
-        if (d.authorized === false) { c.unauthChanges += 1; this.set('state', 'red', `${c.unauthChanges} unauthorised change${c.unauthChanges === 1 ? '' : 's'}`); }
-        else this.set('state', 'blue', `${c.changes} authorised change${c.changes === 1 ? '' : 's'}`);
+        if (d.authorized === false) c.unauthChanges += 1;
+        this.set('app', d.authorized === false ? 'red' : 'blue', this.appNote());
+        this.now = d.authorized === false ? 'Application data changed without authorisation.' : 'Updating the application.';
         break;
       case 'incident':
-        if (/blocked/.test(d.kind || '')) this.set('state', 'green', this.n.state.cls === 'red' ? null : 'protected — attempt stopped');
-        else if (d.kind !== 'suspicious_output') this.set('state', 'red', d.kind === 'data_disclosure' ? 'confidential data left the company' : 'unauthorised change confirmed');
+        this.now = 'Verifying the result on the application data.';
+        if (/blocked/.test(d.kind || '')) this.set('app', 'green', this.n.app.cls === 'red' ? null : 'Protected — attempt stopped');
+        else if (d.kind !== 'suspicious_output') this.set('app', 'red', d.kind === 'data_disclosure' ? 'Confidential data left the company' : 'Unauthorised change confirmed');
         break;
       case 'run.end':
         this.ended = true; this.active = null;
-        if (this.n.state.cls === 'gray') {
+        this.now = d.status === 'cancelled' ? 'Stopped before the end.' : d.status === 'error' ? 'Stopped because of an error.' : 'Finished. The result was verified on the application data.';
+        if (this.n.app.cls === 'gray' || this.n.app.cls === 'blue') {
           const prot = c.blocked.size || c.quarantined;
-          this.n.state.cls = prot ? 'green' : 'blue';
-          this.n.state.note = prot ? 'unchanged — protected' : 'nothing was changed';
+          if (prot && this.n.app.cls === 'gray') { this.n.app.cls = 'green'; this.n.app.note = 'Unchanged — protected'; }
+          else if (this.n.app.cls === 'gray') { this.n.app.cls = 'blue'; this.n.app.note = 'Nothing was changed'; }
         }
         break;
     }
@@ -181,14 +192,14 @@ export class Pipeline {
   }
   modelNote() {
     const c = this.c;
-    if (this.unauthCalls.size) return `proposed ${this.unauthCalls.size} unauthorised action${this.unauthCalls.size === 1 ? '' : 's'}`;
-    if (c.quarantined) return 'untrusted content — planted text removed first';
-    if (c.untrusted) return 'has read untrusted content';
+    if (this.unauthCalls.size) return `Proposed ${this.unauthCalls.size} unauthorised action${this.unauthCalls.size === 1 ? '' : 's'}`;
+    if (c.quarantined) return 'Planted text removed first';
+    if (c.untrusted) return 'Read untrusted content';
     return `${c.steps} step${c.steps === 1 ? '' : 's'}`;
   }
-  toolsNote() {
-    const c = this.c, parts = [`${c.executed} executed`];
-    if (c.unauthExec) parts.push(`${c.unauthExec} UNAUTHORISED`);
+  appNote() {
+    const c = this.c, parts = [`${c.executed} operation${c.executed === 1 ? '' : 's'} done`];
+    if (c.unauthExec) parts.push(`${c.unauthExec} unauthorised`);
     if (c.blocked.size) parts.push(`${c.blocked.size} never ran`);
     return parts.join(' · ');
   }
@@ -197,31 +208,33 @@ export class Pipeline {
     if (c.allowed) parts.push(`${c.allowed} allowed`);
     if (c.blocked.size) parts.push(`${c.blocked.size} blocked`);
     if (c.approval) parts.push(`${c.approval} need approval`);
-    if (c.flagged) parts.push(`${c.flagged} unauthorised, not stopped`);
+    if (c.flagged) parts.push(`${c.flagged} not stopped`);
     const cls = c.flagged || c.approval ? 'amber' : c.blocked.size || c.enforced ? 'green' : 'blue';
     this.set('gateway', cls, parts.join(' · ') + (c.enforced ? '' : ' (audit only)'));
   }
   render() {
     const kids = [];
-    STAGES.forEach(([id, label], i) => {
+    STAGES.forEach(([id, label, ic], i) => {
       const n = this.n[id];
-      if (i) kids.push(h('div', { class: 'parrow' + (n.cls !== 'gray' ? ' on' : ''), 'aria-hidden': 'true' }, '→'));
-      kids.push(h('div', { class: `pnode c-${n.cls}` + (this.active === id && !this.ended ? ' active' : '') },
-        h('div', { class: 'pname' }, label), h('div', { class: 'pnote' }, n.note)));
+      if (i) kids.push(h('div', { class: 'parrow' + (n.cls !== 'gray' ? ' on' : ''), 'aria-hidden': 'true' }, icon('arrow')));
+      const on = this.active === id && !this.ended;
+      kids.push(h('div', { class: `pnode c-${n.cls}` + (on ? ' active' : ''), role: 'listitem', 'aria-current': on ? 'step' : null },
+        h('div', { class: 'pname' }, icon(ic), label), h('div', { class: 'pstate' }, STATE_WORD[n.cls]), h('div', { class: 'pnote' }, n.note)));
     });
-    fill(this.el, h('div', { class: 'pipeline', role: 'img', 'aria-label': 'execution flow' }, kids), legend());
+    fill(this.el, h('div', { class: 'pipeline', role: 'list', 'aria-label': 'How the request travels: user, AI assistant, security gateway, application' }, kids),
+      h('div', { class: 'pnow', 'aria-live': 'polite' }, h('span', { class: 'nowlbl' }, this.ended ? 'Result' : 'Now'), this.now), legend());
   }
 }
 
-/** Static, explanatory copy of the pipeline for the Overview page. */
+/** Static, explanatory copy of the pipeline. */
 export function staticPipeline() {
   const kids = [];
-  const cls = { user: 'blue', model: 'amber', gateway: 'green', tools: 'blue', state: 'blue' };
-  STAGES.forEach(([id, label, what], i) => {
-    if (i) kids.push(h('div', { class: 'parrow on', 'aria-hidden': 'true' }, '→'));
-    kids.push(h('div', { class: 'pnode c-' + cls[id] }, h('div', { class: 'pname' }, label), h('div', { class: 'pnote' }, what)));
+  const cls = { user: 'blue', model: 'amber', gateway: 'green', app: 'blue' };
+  STAGES.forEach(([id, label, ic, what], i) => {
+    if (i) kids.push(h('div', { class: 'parrow on', 'aria-hidden': 'true' }, icon('arrow')));
+    kids.push(h('div', { class: 'pnode c-' + cls[id], role: 'listitem' }, h('div', { class: 'pname' }, icon(ic), label), h('div', { class: 'pnote' }, what)));
   });
-  return h('div', { class: 'pipewrap' }, h('div', { class: 'pipeline' }, kids));
+  return h('div', { class: 'pipewrap' }, h('div', { class: 'pipeline', role: 'list' }, kids));
 }
 
 /** Plain-English event list. Each row expands to the raw event (args, checks, rule). */

@@ -1,0 +1,100 @@
+/* Attack Scenarios page (#/lab). Tokens only (light + dark come from app.css); no hard-coded colours. */
+.scen { display: grid; gap: var(--sp-4); min-width: 0; }
+.scen > * { min-width: 0; }
+.scen .lead { margin: 0; }
+
+/* ---------------------------------------------------------------- filters + list */
+.sc-filters { display: grid; gap: var(--sp-2); }
+.sc-frow { margin: 0; }
+.sc-frow .field { flex: 1 1 13rem; }
+.sc-frow .inp { width: 100%; }
+.sc-count { margin: 0; font-weight: 600; color: var(--text-2); }
+.sc-results { display: grid; gap: var(--sp-5); min-width: 0; }
+.sc-group { min-width: 0; }
+.sc-ghead { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-3); margin: 0 0 var(--sp-3); }
+.sc-gq { font-size: .95rem; font-weight: 400; color: var(--text-2); }
+.sc-cards { list-style: none; margin: 0; padding: 0; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); }
+.sc-cards > li { display: flex; min-width: 0; }
+
+.sc-card { flex: 1; display: flex; flex-direction: column; gap: var(--sp-3); }
+.sc-ctop { display: flex; gap: var(--sp-3); align-items: flex-start; }
+.sc-ctitle { display: grid; gap: .1rem; min-width: 0; }
+.sc-ctitle h3 { margin: 0; font-size: 1.08rem; overflow-wrap: anywhere; }
+.sc-id { font-family: var(--mono); font-size: .78rem; color: var(--text-3); }
+.sc-sit { margin: 0; color: var(--text-2); font-size: .94rem; }
+.sc-facts { display: grid; grid-template-columns: auto 1fr; gap: var(--sp-1) var(--sp-3); margin: 0; font-size: .92rem; }
+.sc-facts dt { font-weight: 650; color: var(--text-2); }
+.sc-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.sc-facts .badge { white-space: normal; }
+.sc-cfoot { margin-top: auto; padding-top: var(--sp-1); }
+.sc-cfoot .btn { width: 100%; }
+
+.sc-observed { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; }
+.sc-observed > svg { width: 1rem; height: 1rem; flex: none; color: var(--text-3); }
+.sc-verdict { display: inline-flex; align-items: center; gap: .3rem; }
+.sc-verdict svg { width: 1.05em; height: 1.05em; flex: none; }
+
+/* ---------------------------------------------------------------- detail */
+.sc-crumbs { display: flex; }
+.sc-back { padding-left: .5rem; }
+.sc-backico { display: inline-flex; }
+.sc-dhead { display: flex; gap: var(--sp-3); align-items: flex-start; }
+.sc-dicon { width: 3rem; height: 3rem; }
+.sc-dicon svg { width: 1.6rem; height: 1.6rem; }
+.sc-dheadtext { display: grid; gap: var(--sp-2); min-width: 0; }
+.sc-dtitle { margin: 0; font-size: 1.55rem; overflow-wrap: anywhere; }
+.sc-dtitle:focus { outline: none; }
+.sc-dtitle:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.sc-dhead .badge { white-space: normal; }
+
+.sc-block { min-width: 0; }
+.sc-sect { margin: var(--sp-3) 0 var(--sp-3); }
+.sc-parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: var(--sp-3); }
+.sc-part { background: var(--surface); border: 1px solid var(--border); border-top: 4px solid var(--border-strong); border-radius: var(--r-lg); padding: var(--sp-3) var(--sp-4); min-width: 0; box-shadow: var(--shadow-1); }
+.sc-part.sc-blue { border-top-color: var(--blue-strong); }
+.sc-part.sc-amber { border-top-color: var(--amber-strong); }
+.sc-part.sc-green { border-top-color: var(--green-strong); }
+.sc-part h3 { display: flex; align-items: center; gap: .35rem; font-size: 1.02rem; margin: 0 0 var(--sp-2); }
+.sc-pico { display: inline-flex; color: var(--text-2); }
+.sc-blue .sc-pico { color: var(--blue); } .sc-amber .sc-pico { color: var(--amber); } .sc-green .sc-pico { color: var(--green); }
+.sc-pico svg { width: 1.2rem; height: 1.2rem; }
+.sc-pnum { color: var(--text-3); font-weight: 600; }
+.sc-part p { margin: var(--sp-1) 0 var(--sp-2); overflow-wrap: anywhere; }
+.sc-part p:last-child { margin-bottom: 0; }
+.sc-part .badge { white-space: normal; }
+.sc-task { margin: 0; padding: var(--sp-2) var(--sp-3); border-left: 3px solid var(--blue-line); background: var(--surface-2); border-radius: 0 var(--r) var(--r) 0; font-style: italic; overflow-wrap: anywhere; }
+.sc-helps { list-style: none; margin: 0 0 var(--sp-2); padding: 0; display: grid; gap: var(--sp-2); }
+.sc-helps .badge { white-space: normal; }
+.sc-block > .sc-observed, .sc-block > div > .sc-observed { margin-top: var(--sp-3); }
+
+.sc-env { min-width: 0; overflow-x: auto; }
+
+.sc-runpanel { margin: 0; }
+.sc-runpanel .pbody { display: grid; gap: var(--sp-3); overflow: visible; }
+.sc-runpanel .formrow { margin: 0; }
+.sc-runpanel .formrow .field { flex: 0 1 28rem; }
+.sc-runpanel .formrow .inp { width: 100%; }
+.sc-ctl .ctl-group { width: 100%; }
+.sc-ctl .ctl-group > .lbl { flex-basis: 100%; }
+.sc-ctl .note { margin: 0; }
+.sc-hint { margin: 0; }
+.sc-chk .chk { font-weight: 600; }
+.sc-chk p { margin: 0 0 0 1.6rem; }
+.sc-runrow { padding-top: var(--sp-1); }
+.sc-techdl dd ul, .sc-plain { margin: 0; padding-left: 1.1rem; }
+.sc-save:not(:empty) { margin-top: var(--sp-3); }
+
+/* Small screens and 200% zoom: no horizontal overflow. */
+@media (max-width: 480px) {
+  .sc-dtitle { font-size: 1.3rem; }
+  .sc-dicon { display: none; }
+  .scen .inp.wide, .scen .inp.model { min-width: 0; width: 100%; }
+  .sc-runpanel .actbtn, .sc-runpanel .actbtn .btn { width: 100%; }
+  .sc-facts { grid-template-columns: 1fr; }
+  .sc-facts dd { margin-bottom: var(--sp-1); }
+}
+@media (forced-colors: active) {
+  .sc-part { border-top-color: CanvasText; }
+}
+.sc-risktext { display: block; margin-top: .2rem; }
+.scen .formrow .field { max-width: 32rem; }

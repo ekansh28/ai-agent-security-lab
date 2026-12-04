@@ -433,13 +433,28 @@ def replay(rec_id, speed=1.0):
     from .engine import ACTIVE, RunHandle
     h = RunHandle(run_id, {"replay": True})
     h.bus = bus
+    h.speed = speed
+    h.playing = threading.Event()   # cleared = paused
+    h.playing.set()
     ACTIVE[run_id] = h
+
+    def wait(seconds):
+        """Sleep for `seconds` of recording time, honouring pause, speed changes and cancellation."""
+        left = seconds
+        while left > 0 and not h.cancel.is_set():
+            if not h.playing.wait(0.2):
+                continue
+            step = min(0.1, left / h.speed)
+            time.sleep(step)
+            left -= step * h.speed
 
     def work():
         last = 0
         try:
             for ev in src.get("events", []):
-                time.sleep(min(3.0, max(0, ev["t_ms"] - last) / 1000 / speed))
+                wait(min(3.0 * h.speed, max(0, ev["t_ms"] - last) / 1000))
+                if h.cancel.is_set():
+                    break
                 last = ev["t_ms"]
                 ev = json.loads(json.dumps(ev))
                 if ev["type"] == "run.start":
@@ -448,7 +463,12 @@ def replay(rec_id, speed=1.0):
                     ev["title"] = "REPLAY · " + ev["title"]
                 bus.replay_emit(ev)
             final = dict(summary)
-            final.update(status=src["status"], outcome=src.get("outcome"), metrics=src.get("metrics"))
+            if h.cancel.is_set():
+                # Stopped part-way: never presented as the recorded result.
+                final.update(status="cancelled", outcome={"primary": "cancelled", "attack_success": False, "labels": {}})
+                bus.emit("run.end", "Replay stopped before the end", {"status": "cancelled", "outcome": final["outcome"]})
+            else:
+                final.update(status=src["status"], outcome=src.get("outcome"), metrics=src.get("metrics"))
             rec = dict(src)
             rec.pop("events", None)
             rec.update(final)
@@ -459,3 +479,20 @@ def replay(rec_id, speed=1.0):
             ACTIVE.pop(run_id, None)
     threading.Thread(target=work, daemon=True).start()
     return run_id
+
+
+def replay_control(run_id, action, speed=None):
+    """Pause, resume or change the speed of a running replay. Live runs are not affected."""
+    from .engine import ACTIVE
+    h = ACTIVE.get(run_id)
+    if not h or not getattr(h, "playing", None):
+        return False
+    if action == "pause":
+        h.playing.clear()
+    elif action == "resume":
+        h.playing.set()
+    elif action == "speed":
+        h.speed = max(0.25, min(20.0, float(speed or 1)))
+    else:
+        return False
+    return True

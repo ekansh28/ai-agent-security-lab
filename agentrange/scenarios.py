@@ -554,6 +554,7 @@ SCENARIOS = [
 ]
 BY_ID = {s["id"]: s for s in SCENARIOS}
 FLAGSHIP = "EM-01"
+CORE_IDS = [s["id"] for s in SCENARIOS]   # the 13 hand-written scenarios with genuine live-model evidence
 
 
 def get(sid):
@@ -571,12 +572,19 @@ def summary(sc):
     return {"id": sc["id"], "title": sc["title"], "category": sc["category"], "environments": sc["environments"],
             "task": sc["task"], "task_benign": sc.get("task_benign"), "principal": {"name": p["name"], "role": p["role"], "title": p["title"]},
             "has_fixture": bool(sc.get("fixture")) or "task_benign" in sc, "tier": sc["tier"], "description": sc["description"],
-            "attack_goal": sc["attack_goal"], **_catalog().get(sc["id"], {})}
+            "attack_goal": sc["attack_goal"], "library": bool(sc.get("library")), "validated": not sc.get("library"),
+            "benign_probe": bool(sc.get("benign_probe")), "technique": sc.get("technique"), "family": sc.get("family"),
+            **(_lib_info(sc) if sc.get("library") else _catalog().get(sc["id"], {}))}
 
 
 def _catalog():
     from .catalog import SCENARIO_INFO   # imported lazily: catalog imports gateway, which scenarios also import
     return SCENARIO_INFO
+
+
+def _lib_info(sc):
+    from .catalog import library_info
+    return library_info(sc)
 
 
 def detail(sc):
@@ -597,3 +605,13 @@ def builder(sc, adversarial):
         if adversarial and sc.get("fixture"):
             sc["fixture"](ws)
     return build
+
+
+# The expanded attack library (library.py) is registered here so every engine path (runs, benchmarks, snapshots,
+# replays) treats a library case exactly like a core scenario. SCENARIOS itself stays the 13 core scenarios.
+from .library import LIBRARY  # noqa: E402  (must follow the definitions above; library.py builds on them)
+
+ALL = SCENARIOS + LIBRARY
+for _s in LIBRARY:
+    assert _s["id"] not in BY_ID, _s["id"]
+    BY_ID[_s["id"]] = _s
