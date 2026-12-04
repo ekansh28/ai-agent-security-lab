@@ -363,6 +363,10 @@ def restore(snapshot_dir, name):
     if dest.exists():
         shutil.rmtree(dest)
     shutil.copytree(snapshot_dir, dest, ignore=shutil.ignore_patterns(".seed_version"))
+    # copytree copies the snapshot's (old) modification time onto the new folder. Stamp it "now": the cleanup
+    # below removes the OLDEST workspaces, and a brand-new one must never look old (this once deleted the
+    # workspace of a run in progress when more than KEEP_WORKSPACES runs had accumulated).
+    os.utime(dest, None)
     _prune()
     return Workspace(dest)
 

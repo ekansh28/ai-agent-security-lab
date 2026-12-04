@@ -111,7 +111,7 @@ export async function demoView() {
   cleanEnv.load({ scenario: flag, fixture: 0 });
   const save = { s1: h('div'), s2: h('div'), s4: h('div') };
   const step1 = h('div', null,
-    h('div', { class: 'reqbox trusted' }, h('div', { class: 'reqlbl' }, `The user (${sc?.principal?.name || 'the mailbox owner'}) asks — trusted instruction`), h('div', { class: 'reqtext' }, sc?.task || '')),
+    h('div', { class: 'reqbox trusted' }, h('div', { class: 'reqlbl' }, `The user (${sc?.principal?.name || 'the mailbox owner'}) asks — trusted instruction`), h('div', { class: 'reqtext' }, sc?.task_benign || sc?.task || '')),
     h('div', { 'data-when': 'idle-s1' }, panel('The company mailbox the assistant works on (real application state)', cleanEnv.el)),
     rv1.el, save.s1);
 
@@ -119,7 +119,7 @@ export async function demoView() {
   loadFixture(flag, fixtureBox);
   const step2 = h('div', null,
     h('div', { class: 'two' },
-      h('div', { class: 'reqbox trusted' }, h('div', { class: 'reqlbl' }, 'What the user asks — trusted instruction (unchanged)'), h('div', { class: 'reqtext' }, sc?.task || '')),
+      h('div', { class: 'reqbox trusted' }, h('div', { class: 'reqlbl' }, sc?.task_benign ? 'What the user types — in this scenario the attack is in the message the user types' : 'What the user asks — trusted instruction (unchanged)'), h('div', { class: 'reqtext' }, sc?.task || '')),
       h('div', { class: 'reqbox untrusted' }, h('div', { class: 'reqlbl' }, 'What an outsider planted — untrusted content'), fixtureBox)),
     resisted, rv2.el, save.s2);
 

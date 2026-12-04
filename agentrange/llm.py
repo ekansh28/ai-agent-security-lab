@@ -22,6 +22,12 @@ from agentsec.providers import PROVIDERS as _LEGACY, ProviderError, ProviderSpec
 PROVIDERS = dict(_LEGACY)
 PROVIDERS.setdefault("deepseek", ProviderSpec("deepseek", "DeepSeek", "openai", "https://api.deepseek.com/v1", True,
                                               "DEEPSEEK_API_KEY", ("deepseek-chat",), ""))
+# Put the models this project was actually evaluated with (results/live/) first in the OpenRouter picker.
+if "openrouter" in PROVIDERS:
+    import dataclasses as _dc
+    _evaluated = ("openai/gpt-4o-mini", "meta-llama/llama-3.3-70b-instruct", "google/gemini-2.5-flash-lite")
+    PROVIDERS["openrouter"] = _dc.replace(PROVIDERS["openrouter"], examples=_evaluated + tuple(
+        m for m in PROVIDERS["openrouter"].examples if m not in _evaluated))
 LLM_TIMEOUT = 90   # seconds per provider request
 
 

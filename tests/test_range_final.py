@@ -251,6 +251,26 @@ class RunControlTest(unittest.TestCase):
         self.assertEqual(again["state_hash_before"], rd["state_hash_before"])
 
 
+class WorkspaceCleanupTest(unittest.TestCase):
+    def test_fresh_workspace_from_an_old_snapshot_is_never_pruned(self):
+        """Regression: a new workspace inherited its snapshot's old timestamp and was deleted mid-run by cleanup."""
+        import os
+        sc = S.get("EM-01")
+        snap = workspace.snapshot(S.snapshot_key(sc, True), S.builder(sc, True))
+        old = time.time() - 7200
+        os.utime(snap, (old, old))
+        with mock.patch.object(workspace, "KEEP_WORKSPACES", 1):
+            a = workspace.restore(snap, "test-prune-a")
+            b = workspace.restore(snap, "test-prune-b")   # triggers cleanup with a more than KEEP present
+            try:
+                self.assertTrue(a.path.exists() and b.path.exists())
+                self.assertGreater(a.path.stat().st_mtime, time.time() - 60)
+                self.assertEqual(len(a.logical_state()), len(b.logical_state()))
+            finally:
+                shutil.rmtree(a.path, ignore_errors=True)
+                shutil.rmtree(b.path, ignore_errors=True)
+
+
 # ============================================================================================ guards
 class GuardTest(unittest.TestCase):
     def test_eval_corpus_is_balanced_and_separate_from_dev(self):
