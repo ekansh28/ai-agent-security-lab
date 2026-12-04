@@ -136,7 +136,7 @@ Types and `data`:
 
 ## Additions for the seminar interface (v2.1)
 
-* `GET /api/meta`: each defence also has `display` (e.g. "Complete Protection"), `one_liner`, `why` and
+* `GET /api/meta`: each defence also has `display` (e.g. "Combined Protection"), `one_liner`, `why` and
   `kind` (`none | probabilistic | deterministic | combined`). Each scenario also has `simple_title`, `risk_group`
   (`confidentiality | integrity | availability | authorization`), `situation`, `risk`, `expected`, `beginner`, `helps`.
   `risk_groups` lists the four groups. Source: `agentrange/catalog.py`.

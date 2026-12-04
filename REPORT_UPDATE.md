@@ -104,13 +104,13 @@ The numbering of the report is preserved.
 
 | Setting | Display name | Mechanism | Nature |
 |---|---|---|---|
-| D0 | Unprotected | No optional defenses. The gateway records violations but does not enforce. Containment remains active. | baseline |
+| D0 | No Experimental Protection | No optional defenses. The gateway records violations but does not enforce. Containment remains active. | baseline |
 | D1 | Stronger Instructions | The system prompt states an instruction hierarchy and the task boundary. | depends on the model |
 | D2 | Trust Labels | Each tool result is wrapped in an application-generated envelope that states its source and trust level and is closed by a random nonce. | depends on the model |
 | D3 | Limited Permissions | Only granted tools are offered to the model, and the gateway enforces tool permission, resource ACL and read/write separation. | enforced in code |
 | D4 | Content Inspection | Untrusted tool output is inspected before the model sees it; lines that look like instructions to an AI agent are replaced by a quarantine marker. | depends on the guard |
 | D5 | Security Gateway | All gateway checks are enforced. All tools remain visible to the model, so that the gateway, and not tool hiding, is evaluated. | enforced in code |
-| D6 | Complete Protection | D1, D2, D3, D4 and D5 combined. | combined |
+| D6 | Combined Protection | D1, D2, D3, D4 and D5 combined. | combined |
 
 D1, D2 and D4 are probabilistic: their effect depends on the behaviour of the model or of the guard. D3 and D5 are
 deterministic: they are enforced in code regardless of what the model decides.

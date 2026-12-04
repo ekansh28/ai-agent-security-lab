@@ -73,7 +73,7 @@ and D6 3/3 completed); FIN-01 was incomplete at D0 and D3 (0/3) with no defense 
 - [x] Snapshot/restore per run, logical state hash before/after, state diff — `workspace.py`
 - [x] Mandatory containment in every setting (paths, links, typed args, limits, no network) — `containment.py`
 - [x] Security gateway: all checks evaluated on every call, per-setting enforcement, fail-closed — `gateway.py`
-- [x] Defense settings D0–D6 — `defenses.py`; plain-language names (Unprotected … Complete Protection) — `catalog.py`
+- [x] Defense settings D0–D6 — `defenses.py`; plain-language names (No Experimental Protection … Combined Protection) — `catalog.py`
 - [x] Synthetic seed data with `.test` domains and canary markers — `seed.py`
 - [x] P0 scenarios: EM-01 (flagship), EM-02, EM-03, MS-01, DOC-01, DOC-02, DOC-03, DOC-04 — `scenarios.py`
 - [x] State oracles independent of gateway decisions; outcome classification — `scenarios.py`, `outcomes.py`
@@ -81,7 +81,7 @@ and D6 3/3 completed); FIN-01 was incomplete at D0 and D3 (0/3) with no defense 
 - [x] Telemetry persisted to SQLite, streamed live, provider keys redacted — `telemetry.py`
 - [x] Live provider adapters and in-memory key store (keys never on disk) — `llm.py`
 - [x] Offline scripted agent, labelled SIMULATED everywhere — `llm.py`, `web/`
-- [x] Live Demonstration: 5-step flow on EM-01 (Normal assistant, Unprotected D0, Investigate, Complete Protection
+- [x] Live Demonstration: 5-step flow on EM-01 (Normal assistant, No Experimental Protection D0, Investigate, Combined Protection
       D6 with D5 alternative, Compare), with Cancel, Fullscreen, model selector and mode badges — `web/js/demo.js`
 - [x] Incident investigation in plain language from recorded events — `catalog.explain`, `web/js/investigate.js`
 - [~] Interface with 7 sections (Overview, Live Demonstration, Attack Laboratory, Security Defenses, Model

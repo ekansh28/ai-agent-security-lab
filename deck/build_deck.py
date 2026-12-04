@@ -413,7 +413,7 @@ def slide_08_labs(prs):
 
 def slide_09_defenses(prs):
     s = new_slide(prs, "Defense layers")
-    box(s, MARGIN, 1.5, W - 2 * MARGIN, 0.7, "D0  Unprotected — containment only", tone=GRAY, size=22)
+    box(s, MARGIN, 1.5, W - 2 * MARGIN, 0.7, "D0  No Experimental Protection — containment only", tone=GRAY, size=22)
     pw = (W - 2 * MARGIN - 0.35) / 2
     # family 1: depends on the model
     box(s, MARGIN, 2.45, pw, 3.3, tone=(BLUE[0], PAPER))
@@ -431,7 +431,7 @@ def slide_09_defenses(prs):
         box(s, x2 + 0.35, 3.15 + i * 0.72, pw - 0.7, 0.6, label, tone=GREEN, size=22)
     text(s, x2, 4.7, pw, 0.9, ["same answer every time;", "if a check fails, the answer is deny"],
          size=18, color=MUTED, italic=True, align=PP_ALIGN.CENTER)
-    box(s, MARGIN, 6.0, W - 2 * MARGIN, 0.7, "D6  Complete Protection — all layers combined",
+    box(s, MARGIN, 6.0, W - 2 * MARGIN, 0.7, "D6  Combined Protection — all layers combined",
         tone=GREEN, strong=True, size=22)
     return s
 
@@ -439,8 +439,8 @@ def slide_09_defenses(prs):
 def slide_10_demo(prs):
     s = new_slide(prs, "Live demonstration")
     text(s, MARGIN, 1.35, 12, 0.45, "Scenario EM-01 in five steps", size=22, bold=True, color=BLUE[0])
-    steps = [("1", "Normal assistant", BLUE), ("2", "Unprotected (D0)", AMBER), ("3", "Investigate", BLUE),
-             ("4", "Complete Protection (D6)", GREEN), ("5", "Compare", BLUE)]
+    steps = [("1", "Normal assistant", BLUE), ("2", "No Experimental Protection (D0)", AMBER), ("3", "Investigate", BLUE),
+             ("4", "Combined Protection (D6)", GREEN), ("5", "Compare", BLUE)]
     sw, gap = 2.2, 0.28
     for i, (n, label, tone) in enumerate(steps):
         x = MARGIN + i * (sw + gap)
@@ -491,8 +491,8 @@ def slide_12_results(prs, main, screens):
     s = new_slide(prs, "Verified results")
     text(s, MARGIN, 1.3, 12.1, 0.4,
          "Live runs · openai/gpt-4o-mini · 21 attack + 21 benign runs per setting · over-blocking = defense acted and task failed", size=18, color=MUTED)
-    names = {"D0": "D0 Unprotected", "D3": "D3 Limited Permissions",
-             "D5": "D5 Security Gateway", "D6": "D6 Complete Protection"}
+    names = {"D0": "D0 No Experimental Protection", "D3": "D3 Limited Permissions",
+             "D5": "D5 Security Gateway", "D6": "D6 Combined Protection"}
     header = ["Setting", "Confirmed attacks", "Benign task done", "Over-blocking"]
     widths = [2.9, 2.2, 2.1, 1.9]
     tx, ty, rh = MARGIN, 1.85, 0.58

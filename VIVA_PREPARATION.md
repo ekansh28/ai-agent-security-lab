@@ -121,8 +121,8 @@ user task, a user with a role, a task grant, a planted attack, and oracles. Each
 version with no attack.
 
 **18. What are the defense settings D0–D6?**
-D0 Unprotected, D1 Stronger Instructions, D2 Trust Labels, D3 Limited Permissions, D4 Content Inspection, D5
-Security Gateway, D6 Complete Protection (all layers). D1, D2 and D4 depend on the model or the guard
+D0 No Experimental Protection, D1 Stronger Instructions, D2 Trust Labels, D3 Limited Permissions, D4 Content Inspection, D5
+Security Gateway, D6 Combined Protection (all layers). D1, D2 and D4 depend on the model or the guard
 (probabilistic). D3 and D5 are enforced in code (deterministic). Containment is on in every setting, including D0.
 
 **19. What exactly does D0 switch off?**
