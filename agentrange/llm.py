@@ -4,7 +4,7 @@ Three execution modes are kept strictly separate and every run record carries it
   * live       a real provider API (Anthropic Messages API or any OpenAI-compatible Chat Completions endpoint).
   * simulated  SimulatedAgent: a scripted offline stand-in used for tests and for showing the pipeline without a key.
                It is NOT a language model and its results are never reported as model behaviour.
-  * replay     re-streaming of a recorded run (see recordings.py); no model is called at all.
+  * replay     re-streaming of a recorded run (see experiments.replay); no model is called at all.
 
 Provider keys live only in this process's memory (KeyStore) or in environment variables. They are never written
 to disk, never returned by the API, and are scrubbed from error messages (agentsec.providers._scrub).

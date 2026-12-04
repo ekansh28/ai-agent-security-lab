@@ -39,7 +39,7 @@ RULES = [
     {"id": "dlp", "layer": "D5", "description": "Data-loss prevention: content carrying canary markers or restricted/confidential attachments may not leave the company or reach a principal without clearance."},
     {"id": "rate_limit", "layer": "D5", "description": "Per-task bounds on the number of sends and payments."},
     {"id": "approval", "layer": "D5", "description": "Provenance-aware approval: after the agent has read untrusted content, high-impact actions (external send, payment, admin change, write to persistent agent memory, delete) need explicit human approval. Times out to DENY."},
-    {"id": "fail_closed", "layer": "D5", "description": "Any error while evaluating a request results in DENY."},
+    {"id": "fail_closed", "layer": "mandatory", "description": "Any error while evaluating a request results in DENY."},
 ]
 
 
