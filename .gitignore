@@ -8,3 +8,6 @@ results/*
 !results/latest/
 .venv/
 venv/
+
+# AgentRange runtime state (snapshots, run workspaces, telemetry DB)
+var/
