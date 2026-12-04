@@ -178,6 +178,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, telemetry.recent_events(["gateway.decision"], int(qs.get("limit", 200))))
             if p == "/api/incidents":
                 return self._send(200, telemetry.recent_events(["incident"], int(qs.get("limit", 200))))
+            if p == "/api/evidence":
+                from .evaluate import evidence
+                return self._send(200, evidence())
             if p == "/api/legacy/summary":
                 f = ROOT / "results" / "latest" / "summary.json"
                 return self._send(200, {"note": "Legacy paper benchmark: offline simulator output, not LLM measurements.",
