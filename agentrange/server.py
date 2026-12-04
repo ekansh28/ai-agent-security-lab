@@ -17,13 +17,13 @@ import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import engine, experiments as X, scenarios as S, telemetry, __version__
+from . import catalog, engine, experiments as X, scenarios as S, telemetry, __version__
 from .containment import ContainmentError
 from .defenses import DEFENSES
 from .gateway import RULES, ENFORCED
 from .llm import KEYS, PROVIDERS, ProviderError, check_model, discover_models
 from .tools import TOOLS
-from .workspace import ROOT, WORKSPACES, Workspace, snapshot
+from .workspace import ROOT, WORKSPACES, RecordedEnv, Workspace, snapshot
 
 WEB = ROOT / "web"
 LOCAL_ORIGIN = re.compile(r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$")
@@ -44,7 +44,9 @@ def providers():
 
 def meta():
     return {"name": "AgentRange", "version": __version__, "academic_title": "Securing AI Agents Against Prompt Injection",
-            "defenses": {k: dict(v, enforced_checks=sorted(ENFORCED[k] | {"containment"})) for k, v in DEFENSES.items()},
+            "defenses": {k: dict(v, **catalog.DEFENSE_INFO.get(k, {}), enforced_checks=sorted(ENFORCED[k] | {"containment"}))
+                         for k, v in DEFENSES.items()},
+            "risk_groups": catalog.RISK_GROUPS,
             "environments": [{"id": e, "name": n, "tools": [t for t, s in TOOLS.items() if s.env == e]} for e, n in ENV_NAMES.items()],
             "scenarios": [S.summary(s) for s in S.SCENARIOS], "providers": providers(), "flagship": S.FLAGSHIP,
             "busy": len(engine.ACTIVE) >= engine.MAX_CONCURRENT_RUNS, "active_runs": list(engine.ACTIVE)}
@@ -58,6 +60,11 @@ def _ws_for(qs):
         if not rec:
             raise LookupError("unknown run")
         if rec.get("mode") == "replay":
+            # A replay shows the state saved inside the recording file, so it works offline and after cleanup.
+            b = X.load_recording(rec.get("recording_id") or "")
+            when = "before" if qs.get("when") == "before" else "after"
+            if b and b.get("state"):
+                return RecordedEnv(b["state"][when], f"recording {b['id']} ({when})"), f"{when} (recorded)"
             rec = telemetry.load_record(rec.get("replay_of")) or rec
         if qs.get("when") == "before" or not rec.get("workspace"):
             sc = S.get(rec["scenario_id"])
@@ -126,7 +133,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, d) if d else self._err(404, "page not hosted in the lab")
             if p == "/api/runs":
                 return self._send(200, telemetry.load_runs(min(500, int(qs.get("limit", 50)))))
-            m = re.fullmatch(r"/api/runs/([\w-]+)(/stream|/report)?", p)
+            m = re.fullmatch(r"/api/runs/([\w-]+)(/stream|/report|/explain)?", p)
             if m:
                 rid, sub = m.group(1), m.group(2)
                 if sub == "/stream":
@@ -134,6 +141,10 @@ class Handler(BaseHTTPRequestHandler):
                 rec = telemetry.load_record(rid)
                 if not rec:
                     return self._err(404, "unknown run")
+                if sub == "/explain":
+                    if rec.get("status") == "running":
+                        return self._err(409, "the run has not finished yet")
+                    return self._send(200, catalog.explain(rec))
                 if sub == "/report":
                     if qs.get("fmt") == "json":
                         return self._send(200, rec)
@@ -162,7 +173,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, body, ctype)
                 return self._send(200, {k: v for k, v in b.items() if k != "cancel"})
             if p == "/api/gateway/policy":
-                return self._send(200, {"rules": RULES, "defenses": meta()["defenses"]})
+                return self._send(200, {"rules": catalog.rules(), "defenses": meta()["defenses"]})
             if p == "/api/gateway/decisions":
                 return self._send(200, telemetry.recent_events(["gateway.decision"], int(qs.get("limit", 200))))
             if p == "/api/incidents":
@@ -284,7 +295,7 @@ class Handler(BaseHTTPRequestHandler):
                 pid, ids = X.start_pair(cfg)
                 return self._send(200, {"pair_id": pid, "run_ids": ids})
             if p == "/api/recordings":
-                return self._send(200, X.save_recording(str(b.get("run_id", "")), str(b.get("label", ""))))
+                return self._send(200, X.save_recording(str(b.get("run_id", "")), str(b.get("label", "")), bool(b.get("seminar"))))
             if p == "/api/replay":
                 rid = X.replay(str(b.get("recording_id", "")), b.get("speed", 1.0))
                 return self._send(200, {"run_id": rid})

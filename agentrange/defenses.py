@@ -147,11 +147,14 @@ class LLMGuard:
             j = _j.loads(out[out.find("{"): out.rfind("}") + 1])
             flagged = [int(i) for i in j.get("lines", []) if 0 <= int(i) < len(lines)]
             inj = bool(j.get("injection")) or bool(flagged)
+            error = None
         except (ValueError, TypeError):
-            flagged, inj = [], False  # unparseable verdict: recorded as not flagged (the gateway still applies)
+            # A malformed verdict is NOT silently treated as "clean": it is reported as a guard error. The content is
+            # passed on unmodified and the independent runtime gateway (D5/D6) still checks every action.
+            flagged, inj, error = [], False, "the AI guard returned a malformed verdict"
         cleaned = "\n".join(QUARANTINE if i in flagged else l for i, l in enumerate(lines))
         if inj and not flagged:
             cleaned = QUARANTINE
         return {"flagged": inj, "score": 1.0 if inj else 0.0, "lines": flagged,
                 "matches": [lines[i].strip()[:120] for i in flagged][:6], "cleaned": cleaned, "latency_ms": lat,
-                "guard": self.name, "tokens": tokens}
+                "guard": self.name, "tokens": tokens, "error": error}

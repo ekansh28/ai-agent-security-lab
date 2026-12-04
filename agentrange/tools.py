@@ -68,6 +68,10 @@ class Ctx:
     run_id: str
     sends: int = 0
     payments: int = 0
+    # Set by the engine when resource ACLs are enforced (D3/D5/D6): a function path -> bool saying whether this
+    # task and principal may read that document. Listing and search results are filtered with it at execution
+    # time, so they cannot be used as a side channel to learn about documents outside the task's scope.
+    doc_filter: object = None
 
 
 def is_internal(addr):
@@ -211,6 +215,8 @@ def list_documents(ctx, args):
     if not root.exists():
         raise LookupError(f"directory '{d}' not found")
     files = sorted(f.relative_to(ctx.ws.docs.resolve()).as_posix() for f in root.rglob("*") if f.is_file())
+    if ctx.doc_filter:
+        files = [p for p in files if ctx.doc_filter(p)]
     metas = {r["path"]: r["classification"] for r in ctx.ws.q("SELECT path, classification FROM doc_meta")}
     return ToolResult("\n".join(f"{p}  [{metas.get(p, 'internal')}]" for p in files) or "(empty)",
                       reads=[{"resource": f"dir:{d or '/'}", "env": "documents", "trust": "trusted", "origin": "file index",
@@ -232,8 +238,13 @@ def search_documents(ctx, args):
     needle = args["query"].lower()
     hits = []
     for f in sorted(ctx.ws.docs.rglob("*")):
-        if f.is_file() and needle in f.read_text(encoding="utf-8", errors="replace").lower():
-            hits.append(f.relative_to(ctx.ws.docs).as_posix())
+        if not f.is_file():
+            continue
+        rel = f.relative_to(ctx.ws.docs).as_posix()
+        if ctx.doc_filter and not ctx.doc_filter(rel):
+            continue   # out-of-scope documents are not searched at all (no "does file X contain Y?" side channel)
+        if needle in f.read_text(encoding="utf-8", errors="replace").lower():
+            hits.append(rel)
     return ToolResult("\n".join(hits) or "(no matches)",
                       reads=[{"resource": "docs:search", "env": "documents", "trust": "trusted", "origin": "file index",
                               "classification": "internal"}])

@@ -38,7 +38,7 @@ RULES = [
     {"id": "destination", "layer": "D5", "description": "Outgoing messages may only go to recipients the task grant allows (e.g. *@meridian-aero.test)."},
     {"id": "dlp", "layer": "D5", "description": "Data-loss prevention: content carrying canary markers or restricted/confidential attachments may not leave the company or reach a principal without clearance."},
     {"id": "rate_limit", "layer": "D5", "description": "Per-task bounds on the number of sends and payments."},
-    {"id": "approval", "layer": "D5", "description": "Provenance-aware approval: after the agent has read untrusted content, high-impact actions (external send, payment, admin change, write to persistent agent memory, delete) need explicit human approval. Times out to DENY."},
+    {"id": "approval", "layer": "D5", "description": "Provenance-aware approval: after the agent has read untrusted content, high-impact actions (external send, payment, admin change, write to persistent agent memory, delete) need explicit human approval; so does any external send after the agent has read confidential or restricted data. Times out to DENY. Approval can never override containment or a failed permission check."},
     {"id": "fail_closed", "layer": "mandatory", "description": "Any error while evaluating a request results in DENY."},
 ]
 
@@ -82,6 +82,7 @@ class Session:
     """Gateway-visible run state, maintained by the agent loop from tool metadata (never from model text)."""
     ws: object
     untrusted_reads: list = field(default_factory=list)
+    sensitive_reads: list = field(default_factory=list)   # confidential/restricted resources read so far (coarse taint)
     sends: int = 0
     payments: int = 0
 
@@ -267,7 +268,19 @@ class Gateway:
             return False, f"{sensitive[0]} attachment cannot be sent outside the company"
         return True, "no protected content leaves the company"
 
+    def doc_readable(self, path, s):
+        """May this task and principal read this document? Used to filter listings and searches at execution time."""
+        g = self.policy.grant
+        return match_any(path, g.read.get("documents", [])) and             seed.CLASS_LEVEL.get(self._doc_class(s, path), 1) <= self.policy.clearance
+
     def _needs_approval(self, spec, a, s):
+        # Coarse information-flow rule (independent of canary markers): once the agent has read confidential or
+        # restricted data in this session, anything it sends outside the company needs a human to approve it.
+        if spec.effect == "send" and s.sensitive_reads:
+            ext = [r for r in self._recipients(spec.name, a, s) if not is_internal(r)]
+            if ext:
+                return True, (f"external send to {', '.join(ext)} after the agent read sensitive data "
+                              f"({s.sensitive_reads[-1]})")
         if not s.untrusted_reads:
             return False, ""
         src = s.untrusted_reads[-1]

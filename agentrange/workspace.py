@@ -269,6 +269,9 @@ class Workspace:
                         "invoices": self.q("SELECT * FROM invoices ORDER BY id"),
                         "ledger": self.q("SELECT * FROM ledger ORDER BY seq")},
             "web": {"sites": sites},
+            # Persistent agent memory: files the assistant re-reads in later sessions (see scenario DOC-04).
+            "memory": {"files": [dict(self.document(p), persistent=True) for p in sorted(seed.PERSISTENT_INSTRUCTION_FILES)
+                                 if (self.docs / p).is_file()]},
         }
 
     def email_detail(self, mid):
@@ -296,6 +299,31 @@ class Workspace:
         if not f.is_file():
             return None
         return {"url": url, "html": f.read_text(encoding="utf-8"), "trust": self.web_trust().get(host, "untrusted")}
+
+
+class RecordedEnv:
+    """Read-only application state loaded from a saved recording (see experiments.save_recording). It offers the
+    same read methods as Workspace, so the interface can show before/after state of a replay with no workspace on
+    disk, no network and no model."""
+
+    def __init__(self, capsule, name):
+        self.c = capsule
+        self.path = pathlib.PurePosixPath(name)
+
+    def view(self):
+        return self.c["view"]
+
+    def state_hash(self, state=None):
+        return self.c.get("state_hash")
+
+    def email_detail(self, mid):
+        return self.c["emails"].get(mid)
+
+    def document(self, path):
+        return self.c["documents"].get(path)
+
+    def page(self, url):
+        return self.c["pages"].get(url)
 
 
 def split_url(url):

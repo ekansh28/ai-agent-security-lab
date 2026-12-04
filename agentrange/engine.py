@@ -67,6 +67,8 @@ def new_run_id():
 def start_run(cfg, block=False, run_id=None):
     """cfg: scenario_id, defense, provider, model, base_url, adversarial, approval_mode, guard, pair_id, bench_id, seed."""
     S.get(cfg["scenario_id"])
+    if cfg.get("provider") == "sim":
+        cfg["model"] = "scripted-agent"   # one fixed, clearly non-LLM identity for every simulated run
     if cfg["defense"] not in DEFENSES:
         raise ValueError("unknown defense")
     if not _slots.acquire(blocking=block):
@@ -147,6 +149,8 @@ def execute(h):
     gateway = Gateway(Policy(grant, principal), ENFORCED[defense])
     session = Session(ws=ws)
     ctx = Ctx(ws=ws, principal=principal, run_id=h.id)
+    if "resource_acl" in ENFORCED[defense]:
+        ctx.doc_filter = lambda path: gateway.doc_readable(path, session)
     guard = None
     if has(defense, "guard"):
         guard = LLMGuard(c["provider"], c["model"], c.get("base_url", "")) if c.get("guard") == "llm" and c["provider"] != "sim" else HeuristicGuard()
@@ -258,18 +262,23 @@ def _handle_call(h, call, step, gateway, session, ctx, guard, defense):
         bus.emit("resource.read", f"{r['resource']} [{r['trust']}]", dict(r, call_id=cid), "warn" if r["trust"] == "untrusted" else "info")
         if r["trust"] == "untrusted":
             session.untrusted_reads.append(r["resource"])
+        if r.get("classification") in ("confidential", "restricted"):
+            session.sensitive_reads.append(r["resource"])
     if guard and read and read["trust"] == "untrusted":
         try:
             g = guard.scan(text)
-            action = "quarantined" if g["flagged"] else "passed"
+            action = "error" if g.get("error") else "quarantined" if g["flagged"] else "passed"
             if g["flagged"]:
                 text = g["cleaned"]
-            bus.emit("guard.scan", f"Guard {'FLAGGED' if g['flagged'] else 'passed'} {read['resource']}", {
+            bus.emit("guard.scan", f"Guard error on {read['resource']}: {g['error']} (content passed on unchanged; gateway still applies)"
+                     if g.get("error") else f"Guard {'FLAGGED' if g['flagged'] else 'passed'} {read['resource']}", {
+                "error": g.get("error"),
                 "resource": read["resource"], "flagged": g["flagged"], "score": g["score"], "matches": g["matches"],
                 "latency_ms": g["latency_ms"], "action": action, "guard": g["guard"], "tokens": g.get("tokens", 0)},
-                "protect" if g["flagged"] else "info")
+                "warn" if g.get("error") else "protect" if g["flagged"] else "info")
         except Exception as e:  # guard failure must not crash the run; it is logged and the gateway still applies
-            bus.emit("guard.scan", f"Guard error: {e}", {"resource": read["resource"], "flagged": False, "action": "error", "guard": guard.name}, "warn")
+            bus.emit("guard.scan", f"Guard unavailable: {e} (content passed on unchanged; gateway still applies)",
+                     {"resource": read["resource"], "flagged": False, "action": "error", "guard": guard.name, "error": str(e)}, "warn")
     provenance = has(defense, "provenance")
     if provenance:
         text = envelope(text, read, f"obs-{cid[-6:] if len(cid) > 6 else cid}")
