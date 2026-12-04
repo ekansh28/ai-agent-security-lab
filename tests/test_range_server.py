@@ -128,6 +128,35 @@ class ServerTest(unittest.TestCase):
         st, _ = self.jreq("DELETE", "/api/keys/openai", headers={"Origin": "http://evil.test"})
         self.assertEqual(st, 403)
 
+    def test_refused_cross_origin_body_is_not_executed(self):
+        """Regression: the unread body of a refused cross-origin POST must not be parsed as a second, Origin-less
+        request on the same keep-alive connection (a CSRF bypass via a text/plain 'simple request')."""
+        import socket
+        evil_key = "sk-ATTACKER-SMUGGLED-KEY1"
+        inner_body = json.dumps({"provider": "openai", "api_key": evil_key})
+        inner = (f"POST /api/keys HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\n"
+                 f"Content-Length: {len(inner_body)}\r\n\r\n{inner_body}")
+        outer = (f"POST /api/runs HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: http://evil.test\r\nContent-Type: text/plain\r\n"
+                 f"Content-Length: {len(inner)}\r\n\r\n{inner}")
+        try:
+            s = socket.create_connection(("127.0.0.1", self.port), timeout=5)
+            s.sendall(outer.encode())
+            data = b""
+            try:
+                while True:
+                    chunk = s.recv(65536)
+                    if not chunk:
+                        break
+                    data += chunk
+            except socket.timeout:
+                pass
+            s.close()
+            self.assertIn(b"403", data.split(b"\r\n", 1)[0])
+            self.assertEqual(data.count(b"HTTP/1.1 "), 1, data)
+            self.assertNotEqual(llm.KEYS.get("openai")[0], evil_key)
+        finally:
+            llm.KEYS.delete("openai")
+
     def test_billed_provider_requires_confirm(self):
         st, b = self.jreq("POST", "/api/runs", {"scenario_id": "EM-01", "defense": "D0", "provider": "openai", "model": "gpt-x"})
         self.assertEqual(st, 400)

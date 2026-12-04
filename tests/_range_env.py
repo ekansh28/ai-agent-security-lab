@@ -18,6 +18,15 @@ if not os.environ.get("_AGENTRANGE_TEST_VAR"):
     _tmp = tempfile.mkdtemp(prefix="agentrange-test-var-")
     os.environ["_AGENTRANGE_TEST_VAR"] = _tmp
     os.environ["AGENTRANGE_VAR"] = _tmp
-    atexit.register(shutil.rmtree, _tmp, True)
+
+    def _cleanup(path=_tmp):
+        tel = sys.modules.get("agentrange.telemetry")
+        if tel is not None and getattr(tel, "_CON", None) is not None:
+            try:
+                tel._CON.close()   # Windows cannot delete an open SQLite file
+            except Exception:
+                pass
+        shutil.rmtree(path, ignore_errors=True)
+    atexit.register(_cleanup)
 
 VAR = pathlib.Path(os.environ["AGENTRANGE_VAR"])
