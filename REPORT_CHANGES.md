@@ -1,5 +1,8 @@
 # Report changes: seminar report/slides vs. AgentRange implementation
 
+> **Superseded in part.** This file was written before the live-model evaluation, the guard evaluation and the rebuilt
+> slide deck. For current numbers and ready-to-paste report text use [REPORT_UPDATE.md](REPORT_UPDATE.md).
+
 The seminar report, `PRESENTATION.md` and `Securing_AI_Agents_Seminar.pptx` describe the **legacy** implementation
 (`agentsec/`, `dashboard/`, `run_experiments.py`). That code is preserved unchanged. AgentRange (`agentrange/`, `web/`)
 re-implements the same research question with different mechanisms. Each item gives: what the report says ->
