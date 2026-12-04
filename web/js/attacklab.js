@@ -232,6 +232,7 @@ export async function labView(params) {
     const start = async (defense, rv, msg) => {
       const p = pc.get();
       const runId = await startRun({ scenario_id: sc.id, defense, provider: p.provider, model: p.model, adversarial: true, approval_mode: 'deny', confirm: pc.confirm() });
+      rv.el.hidden = false;
       rv.attach(runId);
       msg.textContent = 'Started. Watch it below.';
       announce('Experiment started.');
@@ -365,6 +366,8 @@ export async function labView(params) {
       step('compare', 'Compare', h('div', { class: 'row' }, compareBtn), compareBox),
       h('section', { class: 'sc-block', 'aria-label': 'Replay a recorded experiment' }, h('h2', { class: 'sc-sect' }, icon('film'), ' Recorded experiments'), replayBox),
       h('section', { class: 'sc-block', 'aria-label': 'Learning mode' }, learn, sources, tech));
+    rvBase.el.hidden = !params.run && !st.base;
+    rvProt.el.hidden = !st.prot;
     drawOutcome(); drawCompare();
     if (params.run && !st.base) rvBase.attach(params.run);
     focusLater(h2);

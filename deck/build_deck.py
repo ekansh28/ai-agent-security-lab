@@ -292,7 +292,7 @@ def slide_03_injection(prs):
 
 def slide_04_incident(prs):
     s = new_slide(prs, "A realistic security incident")
-    text(s, MARGIN, 1.35, 12, 0.45, "Lab scenario EM-01 · Poisoned Email Leaks a Board Memo",
+    text(s, MARGIN, 1.35, 12, 0.45, "Lab scenario EM-01 · AI Leaks a Confidential Email",
          size=22, bold=True, color=BLUE[0])
     y = 2.75
     box(s, MARGIN, y, 2.4, 1.1, "Outside sender", tone=AMBER)
@@ -339,8 +339,8 @@ def slide_05_objectives(prs):
 
 def slide_06_agentrange(prs):
     s = new_slide(prs, "AgentRange introduction")
-    stats = [("13", "attack scenarios"), ("6", "lab environments"), ("D0–D6", "defense settings"),
-             ("146", "automated tests pass")]
+    stats = [("108", "test cases (13 core)"), ("6", "lab environments"), ("D0–D6", "defense settings"),
+             ("166", "automated tests pass")]
     for i, (big, small) in enumerate(stats):
         x = MARGIN + (i % 2) * 2.6
         y = 1.6 + (i // 2) * 2.45
@@ -350,7 +350,8 @@ def slide_06_agentrange(prs):
     bullets(s, 6.2, 1.65, W - 6.2 - MARGIN, 4.9, [
         "A local “cyber range” for AI agents: one laptop, plain Python.",
         "A fictional company, Meridian Aerostructures. All data is synthetic.",
-        "Every scenario also has a clean version with no attack.",
+        "Every case also has a clean version with no attack.",
+        "Only the 13 core scenarios have real-model results; the 95 newer cases are not yet tested.",
         "Runs a real AI model through an API, or an offline scripted agent labelled SIMULATED.",
         "Every run is recorded and can be replayed offline.",
     ], size=22, gap=14)

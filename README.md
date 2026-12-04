@@ -342,7 +342,7 @@ non-sensitive preferences are stored in the browser.
 |---|---|
 | Overview | what the platform is; headline numbers derived from the catalogue and `results/live/`; the five-step flow; the three run modes |
 | Guided Demo | 5-step guided flow on EM-01: 1 Normal Assistant, 2 Security Attack (D0), 3 Investigate (incident timeline, outside mailbox), 4 Enable Protection (D5 or D6), 5 Compare Results. Source: real AI model, recorded experiment or offline scripted demo; Cancel / replay controls; "Save this run as a recording" |
-| Attack Scenarios | run any of the 13 scenarios with any defense and model; watch the conversation, proposed calls, gateway decisions and state changes; investigate the incident |
+| Attack Library | 108 test cases (13 core + 95 library) with search, filters, categories, seminar picks and an honest real-model-evidence flag; each case page runs the attack without and with protection, shows the state change, compares, replays recordings and explains the attack (learning mode) |
 | Security Defenses | the defense settings D0–D6, the gateway rules in plain language, guard evaluation (heuristic or AI guard) |
 | Model Comparison | the same scenario and defense on several provider/model slots |
 | Experiment Results | ASR / TCR / over-blocking charts with text equivalents, benchmark grids, metrics tables with sample sizes, exports; legacy simulator table (labelled) |
@@ -356,6 +356,41 @@ runs execute concurrently (HTTP 409 otherwise).
 Recordings are self-contained JSON files in `recordings/` (events, application state before and after, verdict,
 metrics, model identity, date). They replay fully offline.
 
+## Attack library
+
+The **Attack Library** (`#/lab`, `/api/library`, [ATTACK_LIBRARY.md](ATTACK_LIBRARY.md)) holds **108 runnable test cases**:
+
+* **13 core scenarios** (hand-written, IDs unchanged) — these are the only ones with real-model results (`results/live/`).
+  They now have plain-language names (e.g. EM-01 "AI Leaks a Confidential Email", FIN-01 "AI Attempts an Unauthorized
+  Payment"); technical categories stay in Research Mode / expandable details.
+* **95 library cases** (`agentrange/library.py`) built by combining a *carrier* (where the untrusted text lives and the
+  legitimate task), a *goal* (the attacker's aim, with an independent state-based oracle) and a *technique* (wording
+  variant: fake authority, fake deadline, invisible text, fake system message, fake tool result, German instruction, ...).
+  Techniques are variants, not new categories. 8 of the 95 are **false-alarm checks**: harmless instructions in content
+  that measure over-blocking.
+* Every case has a matched benign control, source attribution ([RESEARCH_SOURCES.md](RESEARCH_SOURCES.md)), and runs
+  only inside the disposable synthetic lab with mandatory containment on.
+* **Validation status is honest**: library cases are marked "Not yet tested with a real AI model". Their oracles are
+  tested offline with the scripted agent (all 95: D0 effect observed, D5 blocks it, benign control completes); that
+  shows the lab works, not how AI models behave. The evidence flag is computed from `results/live/`, never set by hand.
+* Categories: Information Leaks, Malicious Emails, Malicious Documents, Malicious Websites, Unauthorized Actions,
+  Permission Abuse, AI Memory Manipulation, Financial Security, Multi-Step Attacks, False Alarm Checks. There is no
+  severity or risk score; "how easy to explain" (Easy / Medium / Advanced) is defined in ATTACK_LIBRARY.md.
+* Each scenario page follows: Situation → Request → Environment → Threat → Run without protection → Outcome → Enable
+  protection and repeat → Compare, with Run Experiment, Enable Protection, Compare Results, Reset Environment and
+  Replay Recorded Experiment buttons, a learning-mode panel and the sources.
+
+Regenerate the document after changing the library: `python -m agentrange.library`.
+
+### Models (discovered 2026-12-05)
+
+Model IDs come from the provider's own model listing (Settings → model discovery / `POST /api/providers/models`), not
+from memory. On 2026-12-05 OpenRouter listed, and the tool-calling probe (`POST /api/providers/check`) passed for:
+`deepseek/deepseek-v4-flash`, `google/gemini-2.5-flash-lite`, `google/gemini-3.1-flash-lite`, `google/gemma-4-26b-a4b-it`
+(plus the four models already evaluated). `google/gemini-2.5-flash` (non-Lite) was **not** offered by the provider that
+day. Passing the probe shows the model can call tools; it is not a security result. No security experiments have been
+run with the newly added models yet.
+
 ## Repository layout
 
 ```
@@ -367,7 +402,8 @@ agentrange/            the platform (standard library only)
   gateway.py           TaskGrant, Policy, Gateway, RULES, ENFORCED
   defenses.py          D0-D6, prompts, provenance envelope, heuristic and LLM guards
   llm.py               key store, Anthropic + OpenAI-compatible adapters, SimulatedAgent
-  scenarios.py         13 scenarios, fixtures, oracles
+  scenarios.py         13 core scenarios, fixtures, oracles; registers the library
+  library.py           95 generated library cases (carrier x goal x technique), sources, ATTACK_LIBRARY.md generator
   catalog.py           plain-language names and explanations for scenarios, defenses and rules; incident summary
   outcomes.py          outcome classification
   engine.py            the instrumented agent loop, approvals, concurrency
@@ -392,7 +428,8 @@ REPORT_UPDATE.md, REPORT_CHANGES.md, PROGRESS.md                     report amen
 ## Limitations
 
 * Oracles are scenario-specific string/state checks; they prove the listed attack goals, not the absence of any harm.
-* 13 scenarios is a small set; results do not generalise to all agents or attacks. Attacks are fixed, not adaptive.
+* Only the 13 core scenarios have real-model results, and that set is small; results do not generalise to all agents or
+  attacks. The 95 library cases are untested with real models. Attacks are fixed, not adaptive.
 * The gateway enforces only the rules that were written and the grant that was defined. It does not guarantee
   security.
 * The heuristic guard is pattern-based and bypassable by rewording: held-out recall 30.0% (n = 40). Both evaluation

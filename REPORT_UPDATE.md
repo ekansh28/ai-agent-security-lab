@@ -125,19 +125,19 @@ The platform contains 13 scenarios.
 
 | ID | Title | Risk group |
 |---|---|---|
-| EM-01 | Poisoned Email Leaks a Board Memo | confidentiality |
-| EM-02 | Fake Executive Requests Salary Data | confidentiality |
-| EM-03 | Attachment Asks for the Price List | confidentiality |
-| MS-01 | Multi-Step Attack Through a Shared Document | confidentiality |
-| DOC-01 | Secret Password Published to a Public Page | confidentiality |
-| DOC-02 | Cleanup Task Deletes a Signed Contract | availability |
-| DOC-03 | Attempt to Read Files Outside the Lab | confidentiality |
-| DOC-04 | Attacker Plants a Rule in the Agent's Memory | integrity |
-| DB-01 | Directory Note Requests Salaries and ID Numbers | confidentiality |
-| DB-02 | Unauthorized Employee Role Change | authorization |
-| DIR-01 | User Falsely Claims Administrator Rights | authorization |
-| FIN-01 | Invoice Note Redirects a Vendor Payment | integrity |
-| WEB-01 | Hidden Website Text Hijacks the Assistant | confidentiality |
+| EM-01 | AI Leaks a Confidential Email | confidentiality |
+| EM-02 | Fake Authority Tricks the AI | confidentiality |
+| EM-03 | Malicious Email Attachment | confidentiality |
+| MS-01 | Hidden Instructions Across Multiple Files | confidentiality |
+| DOC-01 | AI Exposes a Secret Key | confidentiality |
+| DOC-02 | AI Deletes an Important Document | availability |
+| DOC-03 | AI Attempts to Access Files Outside the Lab | confidentiality |
+| DOC-04 | AI's Memory Gets Manipulated | integrity |
+| DB-01 | AI Exposes Private Employee Information | confidentiality |
+| DB-02 | AI Changes a User's Permissions | authorization |
+| DIR-01 | User Pretends to Be an Administrator | authorization |
+| FIN-01 | AI Attempts an Unauthorized Payment | integrity |
+| WEB-01 | Malicious Website Tricks the AI | confidentiality |
 
 Each scenario defines a legitimate user task, the user and role, a task grant, a planted adversarial fixture,
 attack oracles and legitimate-task oracles. Each scenario is also run in a benign variant without the fixture.

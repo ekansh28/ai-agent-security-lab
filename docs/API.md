@@ -165,3 +165,9 @@ Types and `data`:
 
 * `python -m agentrange.evaluate --provider openrouter --model <id> --yes` : benchmark grid → `results/live/<name>/`.
 * `python -m agentrange.mcp_server --scenario EM-01 --defense D5` : MCP prototype (stdio; synthetic lab only).
+
+## GET /api/library
+
+The attack library: `{categories, seminar, core_ids, sources, techniques, cases}`. Each case is a scenario summary plus
+plain-language fields (happening, user_wants, attacker_wants, could_go_wrong, protection, learning-mode text),
+`library`, `validated`, `benign_probe`, and `live_models` / `has_evidence`, computed from `results/live/` at request time.

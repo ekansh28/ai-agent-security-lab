@@ -1,13 +1,14 @@
 # AgentRange: progress and audit
 
-Status as of 2026-12-04. Legend: **[x] done** (implemented and exercised), **[~] partial** (implemented but
+Status as of 2026-12-05. Legend: **[x] done** (implemented and exercised), **[~] partial** (implemented but
 incomplete or not exercised enough), **[ ] not done**. Unless a line says "live", "done" means the code exists and
 was exercised with automated tests and the offline scripted agent. It does not by itself mean validation with a
 real model.
 
 ## Test results
 
-`Ran 146 tests ... OK (skipped=2)` on 2026-12-05 (Windows 11, Python 3.12): 68 legacy tests + 78 AgentRange tests.
+`Ran 166 tests ... OK (skipped=2)` on 2026-12-05 (Windows 11, Python 3.12), including the new frontend smoke tests
+(`tests/test_frontend.py`) and attack-library regression tests (`tests/test_library.py`).
 
 The 2 skips are POSIX symlink-escape tests (Windows needs a privilege to create symlinks). A Windows
 junction-escape test runs instead and passes. No test makes a billed API call. Tests check the platform code; they
@@ -25,7 +26,9 @@ Command: `python -m unittest discover -s tests`
 | Heuristic guard evaluation, held-out and development splits | [x] measured (numbers below) |
 | AI guard evaluation | [ ] not done |
 | Recordings of live runs for offline replay | [x] 7 recordings marked "seminar" in `recordings/`, all from live `openai/gpt-4o-mini` runs: EM-01 (benign, D0, D6), DIR-01 (D0, D5, D6), DOC-04 (D0) |
-| Automated frontend tests | [ ] not done |
+| Automated frontend tests | [~] smoke tests (modules served and parse, routes, CSP, no injection sinks, no credentials in storage) plus a headless-browser audit at 1920/1366/768/390 px; not a full accessibility audit |
+| Attack library (95 generated cases) | [x] offline: every case checked with the scripted agent (D0 effect observed, D5 blocks, benign control completes); [ ] **no real-model runs yet** |
+| New low-cost models | [x] IDs discovered via the OpenRouter listing and tool-calling probe passed (deepseek/deepseek-v4-flash, google/gemini-2.5-flash-lite, google/gemini-3.1-flash-lite, google/gemma-4-26b-a4b-it); [ ] no security experiments with them yet |
 
 ## Live results
 
@@ -126,6 +129,18 @@ and D6 3/3 completed); FIN-01 was incomplete at D0 and D3 (0/3) with no defense 
 - [x] Approval can never override containment or a failed permission check.
 - [x] AI-guard failure or malformed output is reported as a guard error; content passes unchanged and the gateway
       still applies.
+
+## Attack library and UI overhaul (2026-12-05)
+
+- [x] UI/UX and accessibility overhaul: sidebar navigation, guided 5-step demo, replay library with pause / resume /
+      speed / stop, themes, large text, reduced motion, presentation mode, onboarding, help terms, friendly errors.
+- [x] 13 core scenarios renamed in plain language (IDs unchanged) with six-part explanations and learning-mode text.
+- [x] 95 library cases (`agentrange/library.py`): carrier x goal x technique, matched benign controls, independent
+      state oracles, sources; 8 false-alarm checks for over-blocking. Marked "not yet tested with a real AI model".
+- [x] `/api/library`, Attack Library page (search, filters, seminar picks, 8-step scenario page, learning mode).
+- [x] ATTACK_LIBRARY.md (generated) and RESEARCH_SOURCES.md (29 sources; Reddit could not be accessed by the
+      research tools, so no Reddit thread is cited).
+- [ ] Live experiments on the library cases and the new models: **pending approval of the API cost**.
 
 ## Known limitations (short list; full list in README.md)
 

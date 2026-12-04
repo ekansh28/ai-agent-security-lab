@@ -20,7 +20,7 @@ Then:
 2. Top bar (right): keep **Seminar** selected (Research adds technical detail). Press **Present** for projector mode
    (no sidebar, larger text, Previous/Next bar; **Escape** leaves it) and the **fullscreen** icon if wanted.
    The **moon/sun** icon switches dark/light theme. Settings → *Appearance* has large text and reduced motion.
-3. Sidebar: **Get started → Guided Demo**. The scenario is **Poisoned Email Leaks a Board Memo** (EM-01, recommended).
+3. Sidebar: **Get started → Guided Demo**. The scenario is **AI Leaks a Confidential Email** (EM-01, recommended).
 4. **How to run** (three choices, each explained on screen):
    * **Real AI model** — choose **`mistralai/mistral-small-3.2-24b-instruct`** (the model on which the EM-01 attack
      succeeded in our runs; it can also resist). `openai/gpt-4o-mini` is the model of our main results table, but it
@@ -112,3 +112,16 @@ every result is verified on application state and saved as a recording. Thank yo
 - [ ] Results slide numbers match `results/live/` (with n and model id).
 - [ ] One teammate is ready at the laptop for the failure plan in [PRESENTATION.md](PRESENTATION.md), section 4.
 - [ ] No API key is visible on screen or in the terminal history shown to the audience.
+
+## 9. The Attack Library (if someone asks "is that the only attack?")
+
+Sidebar → **Attack Library**. It has 108 test cases: the 13 core scenarios (tested with real AI models) and 95
+newer cases built from the same lab. Every card says honestly whether it was tested with a real AI model — the
+newer ones were **not**, so never quote a result for them.
+
+The five **Recommended for the seminar** cases sit at the top: AI Leaks a Confidential Email, User Pretends to Be an
+Administrator, AI's Memory Gets Manipulated, AI Deletes an Important Document, AI Attempts an Unauthorized Payment.
+
+To show one: open it → read *Situation* and *Threat* aloud (15–30 seconds) → **Run Experiment** → point at the
+*Outcome* → **Enable Protection and repeat** → **Compare Results**. If the internet fails, use
+**Replay Recorded Experiment** (available for EM-01, DIR-01 and DOC-04).

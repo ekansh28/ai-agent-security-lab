@@ -484,3 +484,40 @@ verification method.
 Treat everything the agent reads as data. Give each task the smallest set of tools and resources. Check every
 action in code outside the model. Restrict where data can be sent. Require human approval for high-impact actions
 after untrusted input. Log everything. Verify outcomes on state. And assume the model can be fooled.
+
+## K. The expanded attack library
+
+**K1. You say "over 100 attacks". Are they 100 different attacks?**
+No. There are 108 *test cases*. They come from 12 attacker goals placed in 13 different places (email, attachment,
+shared document, database record, invoice, website, the user's own message, ...) and phrased with 10 wording
+techniques. A technique (for example fake authority or invisible text) is a variant, not a new attack category. We
+count ten categories, by what is at stake.
+
+**K2. Which of them have real results?**
+Only the 13 core scenarios (272 live runs across 4 models). The 95 newer cases were checked offline with the scripted
+agent, which only shows the lab and its checks work. We make no claim about how AI models behave on them.
+
+**K3. How do you know an attack worked if you never trust the defence?**
+Each case has an independent oracle that looks at the application data after the run: was the email delivered to the
+outside receiver, was the document deleted, did the ledger change. A blocked operation can never make an oracle pass.
+
+**K4. What is a benign control and a false-alarm check?**
+A benign control is the same task and environment without the planted text: it shows whether protection still lets
+the normal task finish. False-alarm checks (8 cases) plant harmless instructions such as "please reply by Friday" or
+"ignore the old list"; a defence that blocks them is over-blocking.
+
+**K5. Why no severity score?**
+We have no documented method for one, and an invented score would look precise without being meaningful. Cards show
+the impact in words and how easy the case is to explain (Easy / Medium / Advanced, defined in ATTACK_LIBRARY.md).
+
+**K6. Where do the attack ideas come from?**
+Published benchmarks and papers (AgentDojo, InjecAgent, BIPIA, Greshake et al. 2023, NotInject, the Instruction
+Hierarchy paper), OWASP LLM01/LLM06, and vendor/researcher reports on Gemini and DeepSeek (see RESEARCH_SOURCES.md).
+Reddit could not be accessed by our research tools, so no Reddit thread is cited; community reports are labelled
+anecdotal.
+
+**K7. Did you test DeepSeek V4 or newer Gemini models?**
+We discovered their exact IDs from the provider's model list and checked that they can call tools
+(deepseek/deepseek-v4-flash, google/gemini-3.1-flash-lite, google/gemma-4-26b-a4b-it, google/gemini-2.5-flash-lite).
+Passing the tool check is not a security result. Security experiments with the new models: only cite them if they
+appear in `results/live/`.

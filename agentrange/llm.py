@@ -27,8 +27,11 @@ if "openrouter" in PROVIDERS:
     import dataclasses as _dc
     _evaluated = ("openai/gpt-4o-mini", "meta-llama/llama-3.3-70b-instruct", "google/gemini-2.5-flash-lite",
                   "mistralai/mistral-small-3.2-24b-instruct")
-    PROVIDERS["openrouter"] = _dc.replace(PROVIDERS["openrouter"], examples=_evaluated + tuple(
-        m for m in PROVIDERS["openrouter"].examples if m not in _evaluated))
+    # Low-cost models whose IDs were discovered through the OpenRouter model listing on 2026-12-05 and which passed
+    # the tool-calling probe (llm.check_model) that day. Listed only as suggestions; availability can change.
+    _discovered = ("deepseek/deepseek-v4-flash", "google/gemini-3.1-flash-lite", "google/gemma-4-26b-a4b-it")
+    PROVIDERS["openrouter"] = _dc.replace(PROVIDERS["openrouter"], examples=_evaluated + _discovered + tuple(
+        m for m in PROVIDERS["openrouter"].examples if m not in _evaluated + _discovered))
 LLM_TIMEOUT = 90   # seconds per provider request
 
 
