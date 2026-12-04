@@ -1,29 +1,30 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="seminar">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <!-- Only same-origin scripts/styles/connections; no inline scripts, no external resources. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
-  <title>AgentRange — Agentic AI Security Platform</title>
+  <title>AgentRange — Securing AI Agents Against Prompt Injection</title>
   <link rel="stylesheet" href="app.css">
 </head>
-<body>
-  <aside id="sidebar">
-    <div class="brand">
-      <div class="bname">AGENTRANGE</div>
-      <div class="bsub">Agentic AI Security Platform</div>
+<body class="seminar">
+  <header id="topbar">
+    <a class="brand" href="#/overview">
+      <span class="bname">AgentRange</span>
+      <span class="bsub">Securing AI Agents Against Prompt Injection</span>
+    </a>
+    <nav id="nav" aria-label="sections"></nav>
+    <div class="topright">
+      <span id="srvstatus"></span>
+      <div class="seg" id="modetoggle" role="group" aria-label="interface mode">
+        <button type="button" class="segbtn" data-mode="seminar" title="Large type, essentials only">Seminar Mode</button>
+        <button type="button" class="segbtn" data-mode="research" title="All technical detail">Research Mode</button>
+      </div>
+      <button type="button" class="btn" id="fsbtn" title="Show the application full screen (press Esc to leave)">Fullscreen</button>
     </div>
-    <nav id="nav"></nav>
-    <div class="sidefoot">
-      <div id="srvstatus" class="small"></div>
-      <div class="muted small">Securing AI Agents Against Prompt Injection — seminar research tool. Local only.</div>
-    </div>
-  </aside>
-  <div id="content">
-    <div id="topbar"><span id="viewtitle"></span></div>
-    <main id="main"></main>
-  </div>
+  </header>
+  <main id="main"></main>
   <aside id="inspector" aria-label="event inspector"></aside>
   <script type="module" src="app.js"></script>
 </body>

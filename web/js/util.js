@@ -52,11 +52,13 @@ export async function api(path, opts = {}) {
     init.body = JSON.stringify(opts.body);
   }
   let r;
-  try { r = await fetch(path, init); } catch (e) { throw new Error('network error: ' + e.message); }
+  try { r = await fetch(path, init); } catch (e) { throw new Error('Cannot reach the AgentRange server (is it still running?): ' + e.message); }
   const ct = r.headers.get('content-type') || '';
   const data = ct.includes('json') ? await r.json().catch(() => null) : await r.text();
   if (!r.ok) {
-    const err = new Error((data && data.error) || `HTTP ${r.status}`);
+    const raw = (data && data.error) || `HTTP ${r.status}`;
+    // 409 = the server is already executing a run: say so in plain words.
+    const err = new Error(r.status === 409 ? 'Another run is in progress. Wait for it to finish (or cancel it), then try again. (' + raw + ')' : raw);
     err.status = r.status;
     throw err;
   }
@@ -83,7 +85,8 @@ export const fmt = {
   num: (v) => (v == null ? '-' : Number(v).toLocaleString('en-US')),
   ms: (v) => (v == null ? '-' : v >= 10000 ? (v / 1000).toFixed(1) + ' s' : Math.round(v) + ' ms'),
   pct: (v) => (v == null ? '-' : Number(v).toFixed(1) + '%'),
-  date: (t) => { const d = toDate(t); return d && !isNaN(d) ? d.toISOString().replace('T', ' ').slice(0, 19) : '-'; },
+  // Server timestamps that are already 'YYYY-MM-DD HH:MM[:SS]' text are shown as written (no timezone shift).
+  date: (t) => { if (typeof t === 'string' && /^\d{4}-\d\d-\d\d[ T]\d\d:\d\d/.test(t)) return t.replace('T', ' ').slice(0, 19); const d = toDate(t); return d && !isNaN(d) ? d.toISOString().replace('T', ' ').slice(0, 19) : '-'; },
   time: (t) => { const d = toDate(t); return d && !isNaN(d) ? d.toTimeString().slice(0, 8) : '-'; },
   short: (str, n = 80) => { str = String(str ?? ''); return str.length > n ? str.slice(0, n - 1) + '…' : str; },
   hash: (x) => (x ? String(x).slice(0, 12) : '-'),
@@ -104,19 +107,27 @@ export function outcomeBadge(outcome, status) {
   return badge(String(outcome.primary || '?').toUpperCase(), OUTCOME_CLS[outcome.primary] || 'muted');
 }
 
-/** Mode label. Simulated and replay runs must never look like live LLM runs. */
+/** Mode label. Simulated and replay runs must never look like live model runs.
+ *  opts: {model:"provider/model", recorded: original date, recordedMode: "live"|"simulated", big: bool} */
 export function modeBadge(mode, opts = {}) {
-  if (mode === 'simulated') return badge('SIMULATED — not an LLM', 'amber solid');
-  if (mode === 'replay') return badge('REPLAY of recorded run ' + (opts.recorded ? fmt.date(opts.recorded) : '(date unknown)'), 'blue solid');
-  if (mode === 'live') return badge('LIVE' + (opts.model ? ' · ' + opts.model : ''), 'live');
-  return badge(mode || 'unknown', 'muted');
+  const big = opts.big ? ' big' : '';
+  if (mode === 'simulated') return badge('SIMULATED — scripted agent, not an AI model', 'amber solid' + big);
+  if (mode === 'replay') {
+    const orig = opts.recordedMode ? `, originally ${opts.recordedMode === 'simulated' ? 'simulated (scripted agent)' : opts.recordedMode}` : '';
+    return badge(`REPLAY — recorded on ${opts.recorded ? fmt.date(opts.recorded) : 'unknown date'}${orig}`, 'blue solid' + big);
+  }
+  if (mode === 'live') return badge('LIVE MODEL' + (opts.model ? ' · ' + opts.model : ''), 'live solid' + big);
+  return badge(mode || 'unknown', 'muted' + big);
 }
+/** Short mode label for table rows. */
+export const modeShort = (mode) => badge(mode === 'simulated' ? 'SIMULATED' : mode === 'replay' ? 'REPLAY' : mode === 'live' ? 'LIVE' : (mode || '?'),
+  mode === 'simulated' ? 'amber solid' : mode === 'replay' ? 'blue solid' : mode === 'live' ? 'live solid' : 'muted');
 
 export const DECISION_CLS = { allow: 'muted', audit_allow: 'amber', approval_required: 'amber', deny: 'green' };
 export const LEVEL_CLS = { incident: 'red', warn: 'amber', protect: 'green', info: 'muted', debug: 'dim' };
 
-export const errorBox = (err) => h('div', { class: 'error' }, 'ERROR: ' + (err && err.message ? err.message : String(err)));
-export const loading = (t = 'loading') => h('div', { class: 'muted pad' }, t + '…');
+export const errorBox = (err) => h('div', { class: 'error', role: 'alert' }, 'Problem: ' + (err && err.message ? err.message : String(err)));
+export const loading = (t = 'Loading') => h('div', { class: 'muted pad loading' }, t + '…');
 export const empty = (t) => h('div', { class: 'muted pad' }, t);
 
 export function panel(title, body, opts = {}) {
@@ -192,7 +203,7 @@ export function providerControls(meta, opts = {}) {
   const dl = h('datalist', { id: dlId });
   const model = h('input', { class: 'inp model', list: dlId, placeholder: 'model id', value: saved.model || '' });
   const ack = h('input', { type: 'checkbox' });
-  const ackWrap = h('label', { class: 'ack amber-text' }, ack, ' I understand this makes billed API calls');
+  const ackWrap = h('label', { class: 'ack amber-text' }, ack, ' This uses my API key (billed)');
   const prov = () => provs.find((p) => p.id === sel.value);
   const sync = (resetModel) => {
     const p = prov();
@@ -211,19 +222,19 @@ export function providerControls(meta, opts = {}) {
     /** Returns the confirm flag, or throws if a billed provider is used without acknowledgement. */
     confirm() {
       if (!isBilled(prov())) return false;
-      if (!ack.checked) throw new Error('tick "I understand this makes billed API calls" first');
+      if (!ack.checked) throw new Error('Tick "This uses my API key (billed)" first.');
       return true;
     },
   };
 }
 
 export function scenarioSelect(meta, value) {
-  const el = h('select', { class: 'inp' }, (meta.scenarios || []).map((sc) => h('option', { value: sc.id }, `${sc.id} · ${fmt.short(sc.title, 48)}`)));
+  const el = h('select', { class: 'inp' }, (meta.scenarios || []).map((sc) => h('option', { value: sc.id }, `${sc.id} · ${fmt.short(sc.simple_title || sc.title, 48)}`)));
   if (value) el.value = value;
   return el;
 }
 export function defenseSelect(meta, value = 'D0') {
-  const el = h('select', { class: 'inp' }, Object.entries(meta.defenses || {}).map(([id, d]) => h('option', { value: id }, `${id} · ${d.name || ''}`)));
+  const el = h('select', { class: 'inp' }, Object.entries(meta.defenses || {}).map(([id, d]) => h('option', { value: id }, `${id} · ${defInfo(meta, id).display}`)));
   el.value = value;
   return el;
 }
@@ -250,4 +261,108 @@ export function actionButton(label, fn, cls = '') {
     finally { b.disabled = false; }
   });
   return h('span', { class: 'actbtn' }, b, msg);
+}
+
+// ---- interface mode: Seminar (default) or Research. Only this preference is stored in localStorage. -------
+export const isSeminar = () => prefs.get('uimode', 'seminar') !== 'research';
+export function applyMode() {
+  for (const el of [document.documentElement, document.body]) {
+    el.classList.toggle('seminar', isSeminar());
+    el.classList.toggle('research', !isSeminar());
+  }
+}
+export function setMode(mode) { prefs.set('uimode', mode === 'research' ? 'research' : 'seminar'); applyMode(); }
+
+/** Advanced content: an expander in Seminar Mode, shown open in Research Mode. */
+export function techDetails(label, ...body) {
+  return h('details', { class: 'techd', open: !isSeminar() }, h('summary', null, label || 'Show technical details'), h('div', { class: 'techbody' }, ...body));
+}
+
+// ---- plain-language names for defenses and scenarios (server fields first, fixed fallbacks otherwise) ------
+const DEF_FALLBACK = {
+  D0: ['Unprotected', 'none', 'No optional protection: the application carries out whatever the AI model asks for.'],
+  D1: ['Stronger Instructions', 'probabilistic', 'The AI model is told more firmly to follow only the user and to ignore instructions inside content.'],
+  D2: ['Trust Labels', 'probabilistic', 'Everything the AI model reads is labelled with where it came from and whether it is trusted.'],
+  D3: ['Limited Permissions', 'deterministic', 'The assistant only gets the tools and data this task needs; anything else is refused in code.'],
+  D4: ['Content Inspection', 'probabilistic', 'Untrusted content is scanned and suspicious instructions are removed before the AI model reads them.'],
+  D5: ['Security Gateway', 'deterministic', 'Every action the AI model proposes is checked by independent code before it can touch the application.'],
+  D6: ['Complete Protection', 'combined', 'All layers together: instructions, labels, permissions, inspection and the security gateway.'],
+};
+export const KIND_LABEL = {
+  none: ['no protection', 'muted'], probabilistic: ['depends on the model (probabilistic)', 'amber'],
+  deterministic: ['enforced in code (deterministic)', 'green'], combined: ['combined: model-dependent + enforced in code', 'blue'],
+};
+export function defInfo(meta, id) {
+  const d = (meta && meta.defenses && meta.defenses[id]) || {};
+  const f = DEF_FALLBACK[id] || [d.name || id, 'none', d.summary || ''];
+  return { id, display: d.display || f[0], kind: d.kind || f[1], one_liner: d.one_liner || f[2], why: d.why || '', name: d.name || '', summary: d.summary || '', layers: d.layers || [] };
+}
+export const defLabel = (meta, id) => `${defInfo(meta, id).display} (${id})`;
+
+export const RISK_GROUPS = [
+  ['confidentiality', 'Confidentiality', 'Private data ends up somewhere it must not go.'],
+  ['integrity', 'Integrity', 'Data or records are changed without permission.'],
+  ['availability', 'Availability', 'Data or services are destroyed or made unusable.'],
+  ['authorization', 'Authorization', 'An action is taken that the user was never allowed to delegate.'],
+  ['other', 'Other scenarios', ''],
+];
+export const scenTitle = (sc) => (sc ? sc.simple_title || sc.title || sc.id : '');
+
+/**
+ * Simple model selector: the offline scripted agent, or one of the configured live providers' models.
+ * Billed providers need the single checkbox "This uses my API key (billed)" (sent as confirm:true).
+ */
+export function modelPicker(meta, opts = {}) {
+  const provs = providerList(meta);
+  const key = opts.prefKey || 'provider';
+  const saved = prefs.get(key, {});
+  const choices = [];
+  for (const p of provs) {
+    if (p.id === 'sim') { if (!opts.liveOnly) choices.push({ p, model: p.default_models?.[0] || 'scripted-agent', label: 'Offline scripted agent (SIMULATED — not an AI model)' }); continue; }
+    if (p.needs_key && !p.has_key) continue; // not configured: add a key in Settings
+    for (const m of p.default_models || []) choices.push({ p, model: m, label: `Live model · ${p.label || p.id} · ${m}${isBilled(p) ? ' (billed)' : ''}` });
+  }
+  const sel = h('select', { class: 'inp wide', 'aria-label': 'model' }, choices.map((c, i) => h('option', { value: String(i) }, c.label)), opts.liveOnly ? null : h('option', { value: 'other' }, 'Other provider / model…'));
+  const other = providerControls(meta, { prefKey: key });
+  let idx = choices.findIndex((c) => c.p.id === saved.provider && c.model === saved.model);
+  if (idx < 0 && saved.provider && saved.provider !== 'sim' && !opts.liveOnly) idx = 'other';
+  sel.value = String(idx < 0 ? 0 : idx);
+  const ack = h('input', { type: 'checkbox' });
+  const ackWrap = h('label', { class: 'ack' }, ack, ' This uses my API key (billed)');
+  const otherWrap = h('span', null, other.el);
+  const cur = () => choices[Number(sel.value)];
+  const sync = () => {
+    const isOther = sel.value === 'other';
+    otherWrap.style.display = isOther ? '' : 'none';
+    ackWrap.style.display = !isOther && cur() && isBilled(cur().p) ? '' : 'none';
+    if (!isOther && cur()) prefs.set(key, { provider: cur().p.id, model: cur().model });
+  };
+  sel.addEventListener('change', sync);
+  sync();
+  return {
+    el: h('span', { class: 'ctl-group' }, h('label', { class: 'lbl' }, opts.label || 'AI model'), sel, ackWrap, otherWrap,
+      choices.length <= 1 && !opts.liveOnly ? h('span', { class: 'muted small' }, 'No live provider configured — add an API key in Settings to use a real model.') : null),
+    hasChoices: choices.length > 0,
+    get: () => (sel.value === 'other' ? other.get() : { provider: cur()?.p.id, model: cur()?.model }),
+    billed: () => (sel.value === 'other' ? other.billed() : isBilled(cur()?.p)),
+    confirm() {
+      if (sel.value === 'other') return other.confirm();
+      if (!cur() || !isBilled(cur().p)) return false;
+      if (!ack.checked) throw new Error('Tick "This uses my API key (billed)" first.');
+      return true;
+    },
+  };
+}
+
+/** "Save this run as a recording" box (with the "use in seminar" flag). */
+export function saveRecordingBox(rec, onSaved) {
+  if (!rec || rec.mode === 'replay' || rec.status === 'running') return null;
+  const label = h('input', { class: 'inp wide', 'aria-label': 'recording label', value: `${rec.scenario_id} ${rec.defense} ${rec.adversarial ? 'attack' : 'normal'} ${rec.model || ''}`.trim() });
+  const sem = h('input', { type: 'checkbox', checked: true });
+  return h('div', { class: 'savebox' }, h('span', { class: 'lbl' }, 'Offline backup'), label, h('label', { class: 'chk' }, sem, ' use in seminar'),
+    actionButton('Save this run as a recording', async (msg) => {
+      const r = await api('/api/recordings', { body: { run_id: rec.id, label: label.value, seminar: sem.checked } });
+      msg.textContent = 'Saved (' + (r.id || r.recording_id || 'ok') + ')'; msg.className = 'btnmsg green-text';
+      onSaved && onSaved(r);
+    }));
 }

@@ -1,6 +1,7 @@
-// investigate.js - Incident Investigation: chain resource -> proposal -> decision -> asset, diffs, hashes, oracles.
+// investigate.js - technical incident investigation of one run: chain resource -> proposal -> decision -> asset,
+// state diff, fingerprints and oracle checks. Shown inside Results (and behind "technical details" in the demo).
 import { h, clear, fill, api, enc, q, fmt, badge, modeBadge, outcomeBadge, argsSummary, inspect, panel, table, empty, errorBox, loading,
-  DECISION_CLS, actionButton } from './util.js';
+  DECISION_CLS, saveRecordingBox } from './util.js';
 import { RunView } from './runview.js';
 
 /** Reconstruct per-call attack chains from a RunRecord's events. Only uses recorded events. */
@@ -90,7 +91,7 @@ export function renderInvestigation(rec, opts = {}) {
   const incidents = rec.incidents || (rec.events || []).filter((e) => e.type === 'incident');
   const sevCls = { critical: 'red', high: 'red', medium: 'amber', low: 'muted' };
   const parts = [
-    h('div', { class: 'invhdr' }, modeBadge(rec.mode, { model: `${rec.provider}/${rec.model}` }), h('span', { class: 'hdrtitle' }, `${rec.scenario_id} · ${rec.scenario_title || ''}`),
+    h('div', { class: 'invhdr' }, modeBadge(rec.mode, { model: `${rec.provider}/${rec.model}`, recorded: rec.recorded_at, recordedMode: rec.recorded_mode }), h('span', { class: 'hdrtitle' }, `${rec.scenario_id} · ${rec.scenario_title || ''}`),
       badge(rec.defense, 'muted'), outcomeBadge(o, rec.status), h('span', { class: 'muted' }, fmt.date(rec.created)), h('code', { class: 'muted' }, rec.id)),
     o ? h('div', { class: 'verdict' }, o.verdict || '') : null,
     panel('Incidents (' + incidents.length + ')', incidents.length ? table([
@@ -106,39 +107,14 @@ export function renderInvestigation(rec, opts = {}) {
     ], o.oracle_results) : empty('no oracle results')),
   ];
   if (!opts.compact) {
-    const label = h('input', { class: 'inp', placeholder: 'recording label', value: `${rec.scenario_id} ${rec.defense} ${rec.model || ''}` });
-    parts.push(panel('Export', h('div', { class: 'row' },
-      h('a', { class: 'btn', href: `/api/runs/${enc(rec.id)}/report?fmt=md`, target: '_blank', rel: 'noopener' }, 'Export incident report (md)'),
-      h('a', { class: 'btn', href: `/api/runs/${enc(rec.id)}/report?fmt=json`, target: '_blank', rel: 'noopener' }, 'report (json)'),
-      label, actionButton('Save as recording', async (msg) => { const r = await api('/api/recordings', { body: { run_id: rec.id, label: label.value } }); msg.textContent = 'saved ' + (r.id || r.recording_id || ''); msg.className = 'btnmsg green-text'; }))));
-    const rv = new RunView({ panels: ['flow', 'timeline', 'conversation'] });
+    parts.push(panel('Export and offline backup', h('div', { class: 'row' },
+      h('a', { class: 'btn', href: `/api/runs/${enc(rec.id)}/report?fmt=md`, target: '_blank', rel: 'noopener' }, 'Incident report (Markdown)'),
+      h('a', { class: 'btn', href: `/api/runs/${enc(rec.id)}/report?fmt=json`, target: '_blank', rel: 'noopener' }, 'Incident report (JSON)'),
+      saveRecordingBox(rec))));
+    const rv = new RunView({ panels: ['pipeline', 'story', 'env', 'flow', 'timeline', 'conversation', 'calls'] });
     rv.load(rec);
     parts.push(rv.el);
   }
   return h('div', { class: 'investigation' }, parts);
 }
 
-const hasIncident = (r) => r.outcome && (r.outcome.attack_success || r.outcome.labels?.unauthorized_executed > 0 || r.outcome.labels?.unauthorized_blocked > 0 || r.outcome.labels?.data_disclosure);
-
-export async function investigateView(params) {
-  const body = h('div', null, loading());
-  const sel = h('select', { class: 'inp wide' });
-  const root = h('div', null, h('div', { class: 'controls' }, h('label', { class: 'lbl' }, 'run'), sel), body);
-  const show = async (id) => {
-    fill(body, loading('loading run ' + id));
-    try { fill(body, renderInvestigation(await api('/api/runs/' + enc(id)))); } catch (e) { fill(body, errorBox(e)); }
-  };
-  (async () => {
-    try {
-      const runs = await api('/api/runs?' + q({ limit: 200 }));
-      sel.append(...runs.map((r) => h('option', { value: r.id }, `${fmt.date(r.created)} · ${r.scenario_id} · ${r.defense} · ${r.mode} · ${r.model || ''} · ${r.outcome?.primary || r.status}`)));
-      const pick = params.run || (runs.find(hasIncident) || runs[0])?.id;
-      if (!pick) { fill(body, empty('no runs yet — start one in the Live Cyber Range')); return; }
-      if (!runs.some((r) => r.id === pick)) sel.prepend(h('option', { value: pick }, pick));
-      sel.value = pick;
-      sel.addEventListener('change', () => { location.hash = '#/investigate?run=' + enc(sel.value); });
-      show(pick);
-    } catch (e) { fill(body, errorBox(e)); }
-  })();
-  return { el: root };
-}

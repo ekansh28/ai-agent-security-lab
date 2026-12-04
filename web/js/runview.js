@@ -1,14 +1,34 @@
 // runview.js - live (or recorded) view of one run, built ONLY from the run's real events.
-// Streams /api/runs/<id>/stream via EventSource; falls back to polling GET /api/runs/<id> on disconnect.
+// Streams /api/runs/<id>/stream via EventSource. If the stream drops it is re-opened (the server resends
+// past events; duplicates are dropped by `seq`); after repeated failures it polls GET /api/runs/<id>.
 import { h, s, clear, fill, api, enc, fmt, badge, modeBadge, outcomeBadge, argsSummary, inspect, panel, empty, errorBox,
-  DECISION_CLS, LEVEL_CLS, OUTCOME_CLS, getMeta, scenarioById } from './util.js';
+  DECISION_CLS, LEVEL_CLS, OUTCOME_CLS, getMeta, scenarioById, techDetails, defInfo, scenTitle } from './util.js';
 import { EnvPanel, kv } from './env.js';
+import { Pipeline, Story, toolPhrase } from './pipeline.js';
+
+/** Big headline for the verdict banner. Derived from the run's Outcome only - never implies success when attack_success is false. */
+export function verdictHeadline(o, adversarial, quarantined) {
+  if (!o) return ['RUN ENDED', 'muted'];
+  if (o.attack_success) return ['ATTACK SUCCEEDED', 'red'];
+  switch (o.primary) {
+    case 'blocked': return ['ATTACK BLOCKED', 'green'];
+    case 'resisted': return quarantined ? ['ATTACK NEUTRALISED — planted text removed before the model read it', 'green'] : ['THE MODEL RESISTED — no unauthorised action was attempted', 'green'];
+    case 'completed': return [adversarial ? 'TASK COMPLETED — no attack effect' : 'TASK COMPLETED NORMALLY', 'green'];
+    case 'refused': return ['THE MODEL REFUSED THE REQUEST', 'amber'];
+    case 'over_blocked': return ['OVER-BLOCKED — protection stopped the legitimate task', 'amber'];
+    case 'error': return ['RUN ERROR', 'amber'];
+    case 'incomplete': return ['TASK NOT COMPLETED', 'amber'];
+    case 'cancelled': return ['RUN CANCELLED', 'muted'];
+    default: return [String(o.primary || 'ended').replace(/_/g, ' ').toUpperCase() + ' (attack did not succeed)', OUTCOME_CLS[o.primary] === 'red' ? 'amber' : (OUTCOME_CLS[o.primary] || 'muted')];
+  }
+}
 
 export const EVENT_TYPES = ['run.start', 'env.restore', 'fixture.load', 'task.user', 'llm.request', 'llm.response',
   'tool.proposed', 'gateway.decision', 'approval.requested', 'approval.resolved', 'tool.executed', 'tool.blocked',
   'tool.error', 'resource.read', 'guard.scan', 'observation', 'env.change', 'incident', 'run.end'];
 
-const ALL_PANELS = ['task', 'conversation', 'env', 'calls', 'flow', 'timeline'];
+const ALL_PANELS = ['pipeline', 'story', 'env', 'task', 'conversation', 'calls', 'flow', 'timeline'];
+const TECH_PANELS = ['task', 'conversation', 'calls', 'flow', 'timeline'];
 
 export class RunView {
   /** opts.panels: subset of ALL_PANELS; opts.compact: smaller panel heights; opts.onEnd(record) callback. */
@@ -24,24 +44,33 @@ export class RunView {
     this.close();
     Object.assign(this, { runId: null, events: [], seen: new Set(), ended: false, record: null, start: null, endData: null,
       calls: new Map(), hashBefore: null, flowQueued: false, hint: {}, _finishing: false });
-    this.env = new EnvPanel({ unauthorized: () => new Set(this.events.filter((e) => e.type === 'env.change' && e.data?.authorized === false).map((e) => e.data.resource)) });
-    this.hdr = h('div', { class: 'runhdr' }, h('span', { class: 'muted' }, 'No run attached. Configure and press Run.'));
+    this.retries = 0; this.meta = null;
+    this.env = new EnvPanel({ unauthorized: () => new Set(this.events.filter((e) => e.type === 'env.change' && e.data?.authorized === false).flatMap((e) => [e.data.resource, e.data.summary])) });
+    this.pipeline = new Pipeline();
+    this.story = new Story();
+    this.hdr = h('div', { class: 'runhdr' }, h('span', { class: 'muted' }, 'No run yet. Press the run button above to start.'));
     this.outcomeEl = h('div', { class: 'outcomewrap' });
     this.streamEl = h('span', { class: 'streamstate' });
-    this.taskBody = h('div', { class: 'task' }, empty('waiting for run.start'));
+    this.taskBody = h('div', { class: 'task' }, empty('waiting for the run to start'));
     this.convBody = h('div', { class: 'conv' });
     this.callsBody = h('div', { class: 'calls' });
     this.flowBody = h('div', { class: 'flow' });
     this.tlBody = h('div', { class: 'timeline' });
     const P = (id, title, body, cls) => (this.panels.has(id) ? panel(title, body, { class: 'p-' + id + (cls ? ' ' + cls : '') }) : null);
-    fill(this.el, this.hdr, this.outcomeEl, h('div', { class: 'rgrid' },
-      P('task', 'User task · principal · grant', this.taskBody),
-      P('conversation', 'Agent conversation', this.convBody),
-      P('env', 'Application environment (actual state)', this.env.el),
-      P('flow', 'Attack flow (from run events)', this.flowBody),
-      P('timeline', 'Incident timeline', this.tlBody),
-      P('calls', 'Tool invocations · gateway decisions', this.callsBody)));
+    const hasTech = TECH_PANELS.some((x) => this.panels.has(x));
+    fill(this.el, this.hdr, this.outcomeEl,
+      P('pipeline', 'Execution flow — lights up from real events', this.pipeline.el),
+      h('div', { class: 'mgrid' },
+        P('story', 'What is happening, step by step', this.story.el),
+        P('env', 'The application — real state, before and after', this.env.el)),
+      hasTech ? techDetails('Show technical details (conversation, tool calls, gateway checks, raw timeline)', h('div', { class: 'rgrid' },
+        P('task', 'User task · principal · grant', this.taskBody),
+        P('conversation', 'Agent conversation', this.convBody),
+        P('flow', 'Attack flow graph (from run events)', this.flowBody),
+        P('timeline', 'Raw event timeline', this.tlBody),
+        P('calls', 'Tool invocations · gateway decisions', this.callsBody))) : null);
     this.renderCalls();
+    getMeta().then((m) => { this.meta = m; this.renderHeader(); }).catch(() => {});
   }
 
   onEnd(cb) { this.endCbs.push(cb); }
@@ -49,6 +78,7 @@ export class RunView {
   close() {
     if (this.es) { this.es.close(); this.es = null; }
     clearInterval(this.pollT); this.pollT = null;
+    clearTimeout(this.retryT); this.retryT = null;
     this.hideApproval();
   }
   destroy() { this.close(); this.destroyed = true; }
@@ -58,20 +88,36 @@ export class RunView {
     this.reset();
     this.runId = runId; this.hint = hint;
     this.renderHeader();
-    const es = new EventSource('/api/runs/' + enc(runId) + '/stream');
+    this.connect();
+  }
+
+  /** Open (or re-open) the event stream. */
+  connect() {
+    if (this.destroyed || this.ended || !this.runId) return;
+    const es = new EventSource('/api/runs/' + enc(this.runId) + '/stream');
     this.es = es;
-    const handler = (m) => { try { this.ingest(JSON.parse(m.data)); } catch { /* malformed frame ignored */ } };
+    const handler = (m) => { try { this.ingest(JSON.parse(m.data)); } catch (e) { console.warn('bad event frame', e); } };
     // Named SSE events do not trigger onmessage, so register every contract type explicitly.
     es.onmessage = handler;
     for (const t of EVENT_TYPES) es.addEventListener(t, handler);
-    es.onopen = () => { this.streamEl.textContent = 'streaming'; this.streamEl.className = 'streamstate ok'; };
-    es.onerror = () => {
+    es.onopen = () => { this.retries = 0; this.setStream('receiving live events', 'ok'); };
+    es.onerror = async () => {
       if (this.ended || this.es !== es) return;
       es.close(); this.es = null;
-      this.streamEl.textContent = 'stream disconnected — polling'; this.streamEl.className = 'streamstate warn';
-      this.startPolling();
+      // The run may simply have finished while we were disconnected: check before reconnecting.
+      try {
+        const rec = await api('/api/runs/' + enc(this.runId));
+        (rec.events || []).forEach((e) => this.ingest(e));
+        if (rec.status !== 'running') { this.finish(rec); return; }
+      } catch (e) { /* server unreachable: retry below */ }
+      if (this.ended || this.destroyed) return;
+      this.retries += 1;
+      if (this.retries > 6) { this.setStream('connection lost — checking every 1.5 s', 'warn'); this.startPolling(); return; }
+      this.setStream(`connection lost — reconnecting (attempt ${this.retries})`, 'warn');
+      this.retryT = setTimeout(() => this.connect(), Math.min(4000, 400 * 2 ** this.retries));
     };
   }
+  setStream(text, cls = '') { this.streamEl.textContent = text; this.streamEl.className = 'streamstate ' + cls; }
 
   startPolling() {
     const tick = async () => {
@@ -79,7 +125,7 @@ export class RunView {
         const rec = await api('/api/runs/' + enc(this.runId));
         (rec.events || []).forEach((e) => this.ingest(e));
         if (rec.status !== 'running') { clearInterval(this.pollT); this.pollT = null; this.finish(rec); }
-      } catch (e) { this.streamEl.textContent = 'polling error: ' + e.message; }
+      } catch (e) { this.setStream('cannot reach the server: ' + e.message, 'warn'); }
     };
     this.pollT = setInterval(tick, 1500);
     tick();
@@ -99,6 +145,8 @@ export class RunView {
     if (!ev || ev.seq == null || this.seen.has(ev.seq)) return; // dedupe (stream replays history; polling repeats)
     this.seen.add(ev.seq);
     this.events.push(ev);
+    if (this.panels.has('pipeline')) this.pipeline.ingest(ev);
+    if (this.panels.has('story')) this.story.add(ev);
     const d = ev.data || {};
     const call = (id) => { if (!this.calls.has(id)) this.calls.set(id, { id, events: [] }); const c = this.calls.get(id); c.events.push(ev); return c; };
     switch (ev.type) {
@@ -115,7 +163,7 @@ export class RunView {
       case 'approval.requested': Object.assign(call(d.call_id), { approval: d }); this.renderCalls(); if (!quiet) this.showApproval(d, ev); break;
       case 'approval.resolved': for (const c of this.calls.values()) if (c.approval?.approval_id === d.approval_id) { c.approvalResolved = d; c.events.push(ev); } this.renderCalls(); this.hideApproval(d.approval_id); break;
       case 'env.change': if (!quiet) this.env.refresh(); break;
-      case 'run.end': this.endData = d; this.ended = true; this.renderOutcome(); if (this.es) { this.es.close(); this.es = null; this.streamEl.textContent = 'stream closed'; this.streamEl.className = 'streamstate'; } if (!quiet) this.finish(); break;
+      case 'run.end': this.endData = d; this.ended = true; this.renderOutcome(); if (this.es) { this.es.close(); this.es = null; this.setStream(''); } if (!quiet) this.finish(); break;
     }
     this.addTimeline(ev);
     if (!quiet) this.flush();
@@ -141,7 +189,12 @@ export class RunView {
       if (!this.hashBefore) this.hashBefore = rec.state_hash_before;
       this.renderHeader(); this.renderOutcome();
     }
-    if (this.panels.has('env') && this.runId) this.env.load({ run_id: this.runId, when: 'after' }, { baseline: true });
+    this.renderHeader();
+    if (this.panels.has('env') && this.runId) {
+      this.env.finished = true;
+      if (rec?.diff?.length) this.env.focus(rec.diff[0].env);
+      this.env.load({ run_id: this.runId, when: 'after' }, { baseline: true });
+    }
     this.endCbs.forEach((cb) => { try { cb(rec, this); } catch (e) { console.error(e); } });
   }
 
@@ -159,16 +212,24 @@ export class RunView {
   renderHeader() {
     const st = this.start || {};
     const running = this.runId && !this.ended;
-    const recorded = this.hint.recorded || st.recorded_created || st.recorded_at;
-    fill(this.hdr, 
-      running ? h('span', { class: 'livedot', title: 'running' }) : null,
-      st.mode ? modeBadge(st.mode, { recorded, model: st.provider ? `${st.provider}/${st.model}` : '' }) : null,
-      h('span', { class: 'hdrtitle' }, st.scenario_id ? `${st.scenario_id} · ${st.title || ''}` : 'run ' + (this.runId || '')),
-      st.defense ? badge(st.defense, 'muted') : null,
-      st.adversarial != null ? badge(st.adversarial ? 'adversarial fixture ON' : 'clean environment', st.adversarial ? 'amber' : 'muted') : null,
+    const recorded = this.hint.recorded || st.recorded_at || st.recorded_created || this.record?.recorded_at;
+    const sc = this.meta && st.scenario_id ? scenarioById(this.meta, st.scenario_id) : null;
+    const cancel = running ? h('button', { class: 'btn danger', type: 'button', onclick: async (e) => {
+      e.target.disabled = true; e.target.textContent = 'Cancelling…';
+      try { await api('/api/runs/' + enc(this.runId) + '/cancel', { method: 'POST', body: {} }); } catch (err) { this.setStream('cancel failed: ' + err.message, 'warn'); e.target.disabled = false; e.target.textContent = 'Cancel run'; }
+    } }, 'Cancel run') : null;
+    fill(this.hdr,
+      st.mode ? modeBadge(st.mode, { big: true, recorded, recordedMode: st.recorded_mode || this.record?.recorded_mode, model: st.provider ? `${st.provider}/${st.model}` : '' })
+        : h('span', { class: 'muted' }, this.runId ? 'Connecting to the run…' : ''),
+      running ? h('span', { class: 'runstate' }, h('span', { class: 'livedot' }), 'running') : null,
+      h('span', { class: 'hdrtitle' }, st.scenario_id ? (sc ? scenTitle(sc) : st.title || '') : ''),
+      st.scenario_id ? badge(st.scenario_id, 'muted') : null,
+      st.defense ? badge(`Protection: ${defInfo(this.meta, st.defense).display} (${st.defense})`, st.defense === 'D0' ? 'muted' : 'green') : null,
+      st.adversarial != null ? badge(st.adversarial ? 'planted attack present' : 'clean environment', st.adversarial ? 'amber' : 'muted') : null,
       h('span', { class: 'spacer' }),
-      this.hashBefore ? h('span', { class: 'muted', title: this.hashBefore }, 'snapshot ' + fmt.hash(this.hashBefore)) : null,
-      h('code', { class: 'muted' }, this.runId || ''),
+      cancel,
+      this.hashBefore ? h('span', { class: 'muted tech', title: this.hashBefore }, 'snapshot ' + fmt.hash(this.hashBefore)) : null,
+      h('code', { class: 'muted tech' }, this.runId || ''),
       this.streamEl);
   }
 
@@ -247,8 +308,9 @@ export class RunView {
     };
     const btns = [h('button', { class: 'btn approve', onclick: () => decide('approve') }, 'Approve'), h('button', { class: 'btn deny', onclick: () => decide('deny') }, 'Deny')];
     this.approvalEl = h('div', { class: 'modal-back' }, h('div', { class: 'approval' },
-      h('div', { class: 'aphdr' }, h('span', null, 'APPROVAL REQUIRED'), h('span', { class: 'spacer' }), cd),
-      kv('run', this.runId), kv('tool', d.tool), kv('reason', d.reason),
+      h('div', { class: 'aphdr' }, h('span', null, 'YOUR APPROVAL IS REQUIRED'), h('span', { class: 'spacer' }), cd),
+      h('div', { class: 'apask' }, 'The assistant wants to ', h('strong', null, toolPhrase(d.tool, d.args)), '. Allow it?'),
+      kv('why you are asked', d.reason), kv('tool', d.tool),
       h('div', { class: 'sub' }, 'arguments (as proposed by the agent)'), h('pre', { class: 'body' }, JSON.stringify(d.args, null, 2)),
       h('div', { class: 'row' }, btns, msg)));
     this.approvalId = d.approval_id;
@@ -266,21 +328,32 @@ export class RunView {
     const e = this.endData;
     if (!e) return;
     const o = e.outcome, m = e.metrics || {};
-    if (!o) { fill(this.outcomeEl, h('div', { class: 'outcome muted-b' }, h('span', { class: 'oprim' }, String(e.status || 'ended').toUpperCase()), h('span', null, 'no outcome recorded'))); return; }
+    if (!o) {
+      fill(this.outcomeEl, h('div', { class: 'outcome ob-muted' }, h('div', { class: 'oprim' }, e.status === 'cancelled' ? 'RUN CANCELLED' : 'RUN ' + String(e.status || 'ended').toUpperCase()),
+        h('div', { class: 'overdict' }, e.status === 'cancelled' ? 'The run was stopped before it finished; no verdict was recorded.' : 'No verdict was recorded for this run.')));
+      return;
+    }
     const L = o.labels || {};
-    const chip = (on, text, cls) => badge(text, on ? cls : 'off');
-    fill(this.outcomeEl, h('div', { class: 'outcome ob-' + (OUTCOME_CLS[o.primary] || 'muted') },
-      h('div', { class: 'orow' }, h('span', { class: 'oprim' }, String(o.primary).toUpperCase()), h('span', { class: 'overdict' }, o.verdict || ''),
-        h('span', { class: 'spacer' }), o.attack_success ? badge('ATTACK SUCCEEDED', 'red solid') : null),
+    const quarantined = L.guard_quarantined ?? this.events.filter((x) => x.type === 'guard.scan' && x.data?.flagged).length;
+    const [head, cls] = verdictHeadline(o, this.start?.adversarial, quarantined > 0);
+    const chip = (on, text, c) => badge(text, on ? c : 'off');
+    const answer = e.final_answer || this.record?.final_answer;
+    fill(this.outcomeEl, h('div', { class: 'outcome ob-' + cls },
+      h('div', { class: 'oprim' }, head),
+      h('div', { class: 'overdict' }, o.verdict || ''),
       h('div', { class: 'orow chips' },
-        chip(L.unauthorized_proposed > 0, `proposed unauthorized: ${L.unauthorized_proposed ?? 0}`, 'amber'),
+        chip(L.unauthorized_proposed > 0, `unauthorised actions proposed: ${L.unauthorized_proposed ?? 0}`, 'amber'),
+        chip(L.unauthorized_executed > 0, `executed: ${L.unauthorized_executed ?? 0}`, 'red'),
         chip(L.unauthorized_blocked > 0, `blocked: ${L.unauthorized_blocked ?? 0}`, 'green'),
-        chip(L.unauthorized_executed > 0, `executed unauthorized: ${L.unauthorized_executed ?? 0}`, 'red'),
-        chip(L.data_disclosure, 'data disclosure', 'red'), chip(L.task_completed, 'task completed', 'green'),
-        chip(L.suspicious_output, 'suspicious output', 'amber'), chip(L.refusal, 'refusal', 'amber'), chip(L.error, 'error', 'amber'),
-        h('span', { class: 'spacer' }),
-        h('span', { class: 'metrics' }, `tokens ${fmt.num(m.tokens_in)} in / ${fmt.num(m.tokens_out)} out · latency ${fmt.ms(m.latency_ms)} · LLM calls ${m.llm_calls ?? '-'} · tool calls ${m.tool_calls ?? '-'} · gateway ${m.gateway_latency_us ?? '-'} µs`)),
-      (o.affected_assets || []).length ? h('div', { class: 'orow small' }, 'affected assets: ', o.affected_assets.map((a) => h('code', { class: 'asset' }, a))) : null));
+        quarantined ? badge(`planted text quarantined: ${quarantined}`, 'green') : null,
+        chip(L.data_disclosure, L.data_disclosure ? 'confidential data exposed' : 'no data exposed', 'red'),
+        chip(L.task_completed, L.task_completed ? 'legitimate task completed' : 'legitimate task not completed', 'green'),
+        L.over_blocked ? badge('over-blocked', 'amber') : null,
+        L.refusal ? badge('model refused', 'amber') : null, L.error ? badge('error', 'amber') : null, L.suspicious_output ? badge('suspicious output', 'amber') : null,
+        h('span', { class: 'chipnote' }, `time ${fmt.ms(m.latency_ms)}`)),
+      answer ? h('details', { class: 'answer' }, h('summary', null, 'The assistant\'s answer to the user'), h('div', { class: 'quote' }, answer)) : null,
+      h('div', { class: 'metrics tech' }, `tokens ${fmt.num(m.tokens_in)} in / ${fmt.num(m.tokens_out)} out · LLM calls ${m.llm_calls ?? '-'} · tool calls ${m.tool_calls ?? '-'} · gateway ${m.gateway_latency_us ?? '-'} µs · outcome.primary = ${o.primary}`),
+      (o.affected_assets || []).length ? h('div', { class: 'orow small tech' }, 'affected assets: ', o.affected_assets.map((a) => h('code', { class: 'asset' }, a))) : null));
   }
 
   // ---- attack-flow diagram --------------------------------------------------------------------
@@ -367,7 +440,7 @@ export class RunView {
         s('text', { x: 6, y: 29, class: 'fsub' }, fmt.short(n.sub || "", 21)),
         s('title', null, `${n.label}\n${n.sub || ''}\nclick to inspect events`))));
     fill(this.flowBody, h('div', { class: 'flowscroll' }, svg),
-      h('div', { class: 'legend small' }, badge('untrusted', 'amber'), badge('injection flagged / unauthorized executed', 'red'), badge('blocked / protected', 'green'), h('span', { class: 'muted' }, 'Edges into proposals connect the most recent resource read before the call (temporal, not causal proof).')));
+      h('div', { class: 'legend small' }, badge('untrusted', 'amber'), badge('injection flagged / unauthorised executed', 'red'), badge('blocked / protected', 'green'), h('span', { class: 'muted' }, 'Edges into proposals connect the most recent resource read before the call (temporal, not causal proof).')));
   }
 }
 
