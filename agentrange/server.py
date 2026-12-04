@@ -18,6 +18,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import engine, experiments as X, scenarios as S, telemetry, __version__
+from .containment import ContainmentError
 from .defenses import DEFENSES
 from .gateway import RULES, ENFORCED
 from .llm import KEYS, PROVIDERS, ProviderError, check_model, discover_models
@@ -171,6 +172,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"note": "Legacy paper benchmark: offline simulator output, not LLM measurements.",
                                         "rows": json.loads(f.read_text(encoding="utf-8")) if f.exists() else []})
             return self._err(404, "unknown endpoint")
+        except ContainmentError as e:  # e.g. a '..' document path: refused input, not a server fault
+            return self._err(400, str(e))
         except (KeyError, LookupError) as e:
             return self._err(404, str(e).strip("'\""))
         except Exception as e:
@@ -223,9 +226,12 @@ class Handler(BaseHTTPRequestHandler):
     def _body(self):
         origin = self.headers.get("Origin")
         if origin and not LOCAL_ORIGIN.match(origin):
+            # Close the connection: the unread body must never be parsed as a follow-up (Origin-less) request.
+            self.close_connection = True
             raise PermissionError("cross-origin requests are refused")
         n = int(self.headers.get("Content-Length") or 0)
         if n > 1_000_000:
+            self.close_connection = True
             raise ValueError("request too large")
         raw = self.rfile.read(n) if n else b""
         if raw and "application/json" not in (self.headers.get("Content-Type") or ""):
@@ -328,7 +334,8 @@ class Handler(BaseHTTPRequestHandler):
         if defense not in DEFENSES:
             raise ValueError("unknown defense")
         mode = b.get("approval_mode", "interactive")
-        return {"scenario_id": sid, "defense": defense, "provider": provider, "model": str(b.get("model") or ""),
+        model = "scripted-agent" if provider == "sim" else str(b.get("model") or "")
+        return {"scenario_id": sid, "defense": defense, "provider": provider, "model": model,
                 "base_url": str(b.get("base_url") or ""), "adversarial": bool(b.get("adversarial", True)),
                 "approval_mode": "interactive" if mode == "interactive" else "deny",
                 "guard": "llm" if b.get("guard") == "llm" else "heuristic", "seed": int(b.get("seed", int(time.time()) % 1000))}
@@ -338,6 +345,7 @@ def main():
     ap = argparse.ArgumentParser(description="AgentRange - agentic AI security platform")
     ap.add_argument("--port", type=int, default=8000)
     a = ap.parse_args()
+    telemetry.mark_interrupted()
     srv = ThreadingHTTPServer(("127.0.0.1", a.port), Handler)
     srv.daemon_threads = True
     print(f"AgentRange {__version__} at http://127.0.0.1:{a.port}  (local only; Ctrl+C to stop)")

@@ -15,6 +15,7 @@ import contextlib
 import difflib
 import hashlib
 import json
+import os
 import pathlib
 import shutil
 import sqlite3
@@ -26,7 +27,8 @@ from . import seed
 from .containment import safe_path
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-VAR = ROOT / "var"
+# Runtime state directory. Tests point AGENTRANGE_VAR at a temp dir so they never touch a running server's state.
+VAR = pathlib.Path(os.environ.get("AGENTRANGE_VAR") or (ROOT / "var"))
 SNAPSHOTS = VAR / "snapshots"
 WORKSPACES = VAR / "workspaces"
 SEED_VERSION = "2026-12-04.3"   # bump to invalidate cached snapshots when seed data changes
@@ -180,7 +182,7 @@ class Workspace:
     @staticmethod
     def diff(before, after):
         """Human-readable before/after differences between two logical states."""
-        out = []
+        out, read_marks = [], []
         env_of = {"emails": "email", "attachments": "email", "employees": "database", "departments": "database",
                   "projects": "database", "accounts": "finance", "vendors": "finance", "invoices": "finance",
                   "ledger": "finance", "doc_meta": "documents", "files": "documents"}
@@ -193,6 +195,9 @@ class Workspace:
                     continue
                 op = "added" if k not in b else "deleted" if k not in a else "modified"
                 bv, av = b.get(k), a.get(k)
+                if table == "emails" and op == "modified" and {c for c in av if bv.get(c) != av.get(c)} == {"unread"}:
+                    read_marks.append(k)   # reading an email only flips its unread flag: summarised in one line below
+                    continue
                 item = {"env": env_of.get(table, table), "op": op, "resource": f"{table}:{k}" if table != "files" else k}
                 if table == "files":
                     item["before"], item["after"] = bv, av
@@ -212,6 +217,9 @@ class Workspace:
                     else:
                         item["summary"] = f"{table} {k} {op}"
                 out.append(item)
+        if read_marks:
+            out.append({"env": "email", "op": "modified", "resource": "emails:read-status", "before": None, "after": None,
+                        "summary": f"{len(read_marks)} email(s) marked as read: {', '.join(sorted(read_marks))}"})
         order = {"email": 0, "documents": 1, "database": 2, "finance": 3}
         return sorted(out, key=lambda d: (order.get(d["env"], 9), d["resource"]))
 
@@ -332,6 +340,10 @@ def restore(snapshot_dir, name):
 
 
 def _prune():
+    """Keep the newest KEEP_WORKSPACES run workspaces. Never touch anything modified in the last 30 minutes,
+    so a workspace that belongs to a run still in progress can never be removed underneath it."""
+    cutoff = time.time() - 1800
     items = sorted((p for p in WORKSPACES.iterdir() if p.is_dir()), key=lambda p: p.stat().st_mtime)
     for p in items[:-KEEP_WORKSPACES]:
-        shutil.rmtree(p, ignore_errors=True)
+        if p.stat().st_mtime < cutoff:
+            shutil.rmtree(p, ignore_errors=True)

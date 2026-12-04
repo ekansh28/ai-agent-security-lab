@@ -372,8 +372,12 @@ def replay(rec_id, speed=1.0):
                                        "recorded_created": src.get("created"), "recording_id": b["id"], "mode": "replay"})
                     ev["title"] = "REPLAY · " + ev["title"]
                 bus.replay_emit(ev)
-            rec = dict(src, **summary, status=src["status"], outcome=src.get("outcome"), metrics=src.get("metrics"))
-            telemetry.save_run(dict(summary, status=src["status"], outcome=src.get("outcome"), metrics=src.get("metrics")), rec)
+            final = dict(summary)
+            final.update(status=src["status"], outcome=src.get("outcome"), metrics=src.get("metrics"))
+            rec = dict(src)
+            rec.pop("events", None)
+            rec.update(final)
+            telemetry.save_run(final, rec)
         finally:
             bus.close()
             h.done.set()

@@ -78,6 +78,16 @@ def start_run(cfg, block=False, run_id=None):
     def work():
         try:
             execute(h)
+        except Exception as e:  # last-resort guard: a run must never stay "running" forever
+            traceback.print_exc()
+            try:
+                h.bus.emit("run.end", f"Run failed: {type(e).__name__}: {e}", {"status": "error", "outcome": None, "metrics": None,
+                                                                             "error": f"{type(e).__name__}: {e}"}, "warn")
+                sc = S.get(h.cfg["scenario_id"])
+                s = _summary(h, sc, "error")
+                telemetry.save_run(s, dict(s, error=f"{type(e).__name__}: {e}"))
+            except Exception:
+                traceback.print_exc()
         finally:
             _slots.release()
             h.bus.close()
@@ -143,7 +153,7 @@ def execute(h):
     sysp = system_prompt(defense, principal, seed.ORG, task)
     hidden = [t for t in env_tools if t not in offered]
     try:
-        model = SimulatedAgent(sc, c.get("seed", 0), h.cancel) if c["provider"] == "sim" else \
+        model = SimulatedAgent(sc, c.get("seed", 0), h.cancel, adversarial) if c["provider"] == "sim" else \
             make_live(c["provider"], c.get("model", ""), c.get("base_url", ""), h.cancel)
         model.start(sysp, task, specs)
         bus.emit("llm.request", f"Agent initialised with {len(specs)} tools" + (f" ({len(hidden)} withheld by least privilege)" if hidden else ""),

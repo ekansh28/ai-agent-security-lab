@@ -150,3 +150,16 @@ def load_benchmarks():
     with _db_lock:
         rows = con().execute("SELECT body FROM benchmarks ORDER BY created DESC").fetchall()
     return [json.loads(r[0]) for r in rows]
+
+
+def mark_interrupted():
+    """On server start, any run still marked 'running' was interrupted by a restart: record that honestly."""
+    with _db_lock:
+        rows = con().execute("SELECT id, summary, record FROM runs").fetchall()
+        for rid, sm, rc in rows:
+            sm, rc = json.loads(sm), json.loads(rc)
+            if sm.get("status") == "running":
+                sm["status"] = rc["status"] = "error"
+                rc["error"] = "interrupted (server restarted while the run was in progress)"
+                con().execute("UPDATE runs SET summary=?, record=? WHERE id=?", (json.dumps(sm), json.dumps(rc), rid))
+        con().commit()

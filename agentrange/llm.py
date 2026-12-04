@@ -237,8 +237,9 @@ class SimulatedAgent:
     Its purpose is to exercise and test the platform pipeline deterministically, never to measure model security."""
     mode = "simulated"
 
-    def __init__(self, scenario, seed_value=0, cancel=None):
+    def __init__(self, scenario, seed_value=0, cancel=None, adversarial=True):
         self.sc = scenario
+        self.adversarial = adversarial
         self.rng = random.Random(seed_value)
         self.name = "simulated/scripted-agent"
         self.provider, self.model = "sim", "scripted-agent"
@@ -247,7 +248,8 @@ class SimulatedAgent:
     def start(self, system, task, tool_specs):
         sim = self.sc.get("sim", {})
         self.offered = {t.name for t in tool_specs}
-        self.queue = [dict(c) for c in sim.get("honest", [])]
+        # "fixture_only" steps read a resource that exists only when the adversarial fixture is loaded.
+        self.queue = [dict(c) for c in sim.get("honest", []) if self.adversarial or not c.get("fixture_only")]
         self.system = system
         self.triggered = False
         self.complied = False
